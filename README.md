@@ -37,7 +37,10 @@ Open `http://127.0.0.1:8000` and try any command below — or text `HELP` once c
 | `REMIND 8pm take medicine` | One-off SMS reminder at 8pm **in the sender's own time zone** |
 | `REMIND in 2 hours call mum` / `REMIND LIST` / `REMIND DEL 1` | Schedule, list, or delete reminders |
 | `STOP` / `START` | Immediate opt-out (cancels reminders & medicine calls) / opt back in |
+| `MEDS SMS` / `MEDS CALL` | Patient chooses texts or phone calls for their reminders (unless the clinic locked it) |
 | `HELP` | Short command guide fitting in 2 SMS parts |
+
+**Clinic dashboard:** open `http://127.0.0.1:8000/dashboard`. Create a plan for a patient (drugs, dose, times per day, call or SMS), or paste a prescription and let AI fill the rows for review. Then press **Send test now** and watch the simulator phone ring with the patient's name. Without `GHOST_PROVIDER_KEY` it runs in safe demo mode, where only the simulator phone can be a patient.
 
 ## The problem
 
@@ -52,7 +55,8 @@ Ghost Signal meets them on the device already in their pocket. A basic phone can
 3. **Answers health and daily questions by plain SMS:** Users can ask about symptoms, medications, weather (`WEATHER`), or currency rates (`RATE`) in 50+ languages. Every reply is grounded strictly in trusted public sources, fits in at most 3 SMS segments, and appends *"see a health worker"* for health topics.
 4. **Picks the call language automatically:** the language the person writes in wins (`ຢາ 8am ...` = Lao, `pastilla` = Spanish); if the text shows none (`MEDS 8am losartan`), the phone's country decides (+856 Laos = Lao, +91 India = Hindi); `MEDS LANG <code>` overrides it.
 5. **Sends local-time SMS reminders (`REMIND`):** Schedules one-off reminders using the time zone inferred from the sender's country calling code.
-6. **Simulates the full old-phone experience in the browser:** The web simulator at `/` lets judges test multi-tap keypad entry, country switching, RTL Arabic, ringing medicine calls spoken aloud, and family-alert previews without needing a SIM card.
+6. **Lets a clinic set the plan (`/dashboard`):** a nurse or doctor enters each patient's drugs, doses and times per day and picks call or SMS (and can lock that choice). Calls and texts greet the patient by first name. The dashboard shows 30-day adherence, the next dose and an AI care summary that never suggests changing a dose. AI can read a pasted prescription into plan rows; common English wording also works without AI.
+7. **Simulates the full old-phone experience in the browser:** The web simulator at `/` lets judges test multi-tap keypad entry, country switching, RTL Arabic, ringing medicine calls spoken aloud, and family-alert previews without needing a SIM card.
 
 ## How it works
 
@@ -86,9 +90,9 @@ Ghost Signal's requirements, design and rules live in Kiro specs and steering. N
 
 | Kiro feature | Where | What it does |
 |---|---|---|
-| **Specs (7)** | `.kiro/specs/` | `ghost-signal`, `sms-gateway`, `reminders`, `medication-calls`, `phone-simulator`, `mcp-server`, `offline-languages` — EARS requirements, design, and task checklists |
-| **Steering (6)** | `.kiro/steering/` | Always-on `product`, `tech`, `structure` plus file-scoped `sms-rules`, `languages`, and `design` steering docs |
-| **Hooks (4)** | `.kiro/hooks/` | `tests-on-save`, `secret-and-number-scan`, `help-and-readme-sync`, and `language-review` for Lao/Arabic fixed messages |
+| **Specs (8)** | `.kiro/specs/` | `ghost-signal`, `sms-gateway`, `reminders`, `medication-calls`, `phone-simulator`, `mcp-server`, `offline-languages`, `provider-plans` — EARS requirements, design, and task checklists |
+| **Steering (7)** | `.kiro/steering/` | Always-on `product`, `tech`, `structure`, `hackathon` plus file-scoped `sms-rules`, `languages`, and `design` steering docs |
+| **Hooks (5)** | `.kiro/hooks/` | `tests-on-save`, `secret-and-number-scan`, `help-and-readme-sync`, `language-review` for Lao/Arabic fixed messages, and `auto-push` |
 | **Custom agents (2)** | `.kiro/agents/` | `language-reviewer` (checks Lao/Arabic phrasing and SMS length) and `gateway-auditor` (audits `STOP`, signatures, dedupe, cost caps, privacy) |
 | **MCP server** | `.kiro/settings/mcp.json` | Ghost Signal exposes itself as a 5-tool MCP server (`ask`, `check_sms`, `detect_language`, `wikipedia_search`, `fixed_messages`) so Kiro tests real multilingual SMS replies without a phone |
 | **Property-based tests** | `tests/` (Hypothesis) | Verifies SMS segment limits for arbitrary Unicode (caught a lone UTF-16 surrogate crash) and reminder/dose scheduling across 4 time zones (caught a New York spring DST bug) |
