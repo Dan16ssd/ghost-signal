@@ -24,8 +24,17 @@ def _flag(name: str, default: bool) -> bool:
 class Settings:
     # Answer writing
     # No key -> no AI: answers use plain source extracts, fixed messages fall back to English.
-    use_llm: bool = _flag("GHOST_USE_LLM", True) and bool(os.getenv("ANTHROPIC_API_KEY"))
+    # Claude is tried first; a Vultr model is the backup (or the only AI when there is no Anthropic key).
+    use_llm: bool = _flag("GHOST_USE_LLM", True) and bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("VULTR_API_KEY"))
     model: str = os.getenv("GHOST_MODEL", "claude-opus-5-5")
+    anthropic_key: bool = bool(os.getenv("ANTHROPIC_API_KEY"))
+    vultr_api_key: str = os.getenv("VULTR_API_KEY", "")
+    vultr_model: str = os.getenv("VULTR_MODEL", "deepseek-v4.1-flash-1017")
+
+    @property
+    def claude_first(self) -> bool:
+        """Claude is tried first, unless Vultr is the only AI configured."""
+        return self.anthropic_key or not self.vultr_api_key
     max_segments: int = int(os.getenv("GHOST_MAX_SEGMENTS", "3"))
     # Abuse / cost guard
     max_questions_per_hour: int = int(os.getenv("GHOST_MAX_PER_HOUR", "20"))

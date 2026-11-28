@@ -100,13 +100,62 @@ class BudgetSpent(RuntimeError):
     """Today's AI budget for everyone is used up; callers fall back to no-AI answers."""
 
 
-def _claude(system: str, user: str, max_tokens: int = 2000) -> str | None:
-    """One Claude call. Returns the text, or None on refusal."""
-    import anthropic
+VULTR_URL = "https://api.vultrinference.com/v1/chat/completions"
 
+# Vultr's open models read "answer only from the sources" and "reply in the question's language" as a
+# conflict when the source is English, and some copy the language named in the prompt. Tested on
+# deepseek, glm and mimo: this note stops the false NOT_FOUND replies and the wrong-language answers.
+VULTR_ANSWER_NOTE = """
+- The sources may be written in a different language than the question. That is expected: read them, then write the answer in the language of the question. Reply NOT_FOUND only when the sources really do not contain the answer.
+- LANGUAGE: look at the script of the Question line and answer in exactly that language (an Arabic question gets an Arabic answer, a Lao question a Lao answer). Never answer in Lao unless the question is in Lao."""
+
+
+def _claude(system: str, user: str, max_tokens: int = 2000, backup_note: str = "") -> str | None:
+    """One AI call. Claude first; a Vultr model when Claude fails or is not configured.
+
+    Returns the text, or None when Claude refuses. A refusal is not retried on another model.
+    `backup_note` is extra instruction added to the system prompt only when Vultr answers.
+    """
     if store.used_today("ai") >= settings.max_ai_calls_per_day:
         raise BudgetSpent("daily AI budget reached")
     store.count("ai")
+
+    if not settings.vultr_api_key:
+        return _anthropic(system, user, max_tokens)
+    if not settings.claude_first:
+        return _vultr(system + backup_note, user, max_tokens)
+    try:
+        return _anthropic(system, user, max_tokens)
+    except Exception:  # noqa: BLE001 - Claude is down, rate limited or timed out: the backup answers
+        log.warning("Claude call failed; trying Vultr %s", settings.vultr_model, exc_info=True)
+        return _vultr(system + backup_note, user, max_tokens)
+
+
+def _vultr(system: str, user: str, max_tokens: int) -> str:
+    """One chat call to a Vultr Serverless Inference model (OpenAI-compatible API)."""
+    import httpx
+
+    response = httpx.post(
+        VULTR_URL,
+        headers={"Authorization": f"Bearer {settings.vultr_api_key}"},
+        json={
+            "model": settings.vultr_model,
+            # These models think first; with a small limit the thinking uses it all and the reply is empty.
+            "max_tokens": max(max_tokens, 1500),
+            "temperature": 0.2,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        },
+        timeout=30.0,
+    )
+    response.raise_for_status()
+    text = (response.json()["choices"][0]["message"].get("content") or "").strip()
+    if not text:
+        raise RuntimeError("Vultr returned an empty reply")
+    return text
+
+
+def _anthropic(system: str, user: str, max_tokens: int) -> str | None:
+    import anthropic
 
     client = anthropic.Anthropic(timeout=30.0, max_retries=1)
     response = client.beta.messages.create(
@@ -154,7 +203,8 @@ def _llm_answer(question: str, found: list[sources.Source], language: str) -> tu
     docs = "\n\n".join(
         f'<source n="{i + 1}" title="{s.title}">\n{s.text}\n</source>' for i, s in enumerate(found)
     )
-    text = _claude(SYSTEM_PROMPT.format(limit=_char_budget(language)), f"{docs}\n\nQuestion: {question}")
+    text = _claude(SYSTEM_PROMPT.format(limit=_char_budget(language)), f"{docs}\n\nQuestion: {question}",
+                   backup_note=VULTR_ANSWER_NOTE)
     if not text or "NOT_FOUND" in text:
         return None
     used = 0
