@@ -183,9 +183,10 @@ def next_due(times: str, tz: str, after: float) -> float:
     raise ValueError("no time found")  # unreachable for valid times
 
 
-def call_parts(language: str, spoken_what: str, script: dict[str, str]) -> list[str]:
-    """What the voice says when the phone is answered."""
-    parts = [script["intro"]]
+def call_parts(language: str, spoken_what: str, script: dict[str, str], name: str = "") -> list[str]:
+    """What the voice says when the phone is answered. A clinic plan starts with the patient's name."""
+    parts = [f"{name}."] if name else []
+    parts.append(script["intro"])
     if spoken_what:
         parts.append(spoken_what)
     parts.append(script["press"])

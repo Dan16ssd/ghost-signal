@@ -161,6 +161,10 @@ MESSAGES = {
         "family_invite": "Ghost Signal: the number below asks you to be their family contact for medicine reminders. Reply YES to get an SMS if they miss a dose. Number:",
         "family_ok": "Thank you. You will get an SMS if they miss a dose. Send STOP to stop.",
         "family_alert": "Ghost Signal: no answer to 2 medicine calls. Please check on",
+        "meds_channel_sms": "Done. Your medicine reminders will come by SMS. Send MEDS CALL for phone calls.",
+        "meds_channel_call": "Done. Your medicine reminders will come as phone calls. Send MEDS SMS for texts.",
+        "meds_locked": "Your clinic chose how you get these reminders. Please ask them to change it.",
+        "plan_welcome": "Ghost Signal: your clinic set up medicine reminders for you. Send MEDS LIST to see them. Send STOP to end them.",
     },
     "lo": {
         "help": "GHOST SIGNAL: ສົ່ງຄຳຖາມ ຮັບຄຳຕອບສັ້ນໆ. "
@@ -193,6 +197,10 @@ MESSAGES = {
         "family_invite": "Ghost Signal: ເບີນີ້ຂໍໃຫ້ທ່ານເປັນຄົນໃນຄອບຄົວສຳລັບເຕືອນກິນຢາ. ຕອບ YES ເພື່ອຮັບ SMS ຖ້າເຂົາລືມກິນຢາ. ເບີ:",
         "family_ok": "ຂອບໃຈ. ທ່ານຈະໄດ້ SMS ຖ້າເຂົາລືມກິນຢາ. ສົ່ງ STOP ເພື່ອຢຸດ.",
         "family_alert": "Ghost Signal: ໂທເຕືອນກິນຢາ 2 ເທື່ອ ບໍ່ມີຄົນຮັບ. ກະລຸນາຖາມຂ່າວ",
+        "meds_channel_sms": "ແລ້ວ. ຈະເຕືອນກິນຢາທາງ SMS. ສົ່ງ MEDS CALL ເພື່ອໃຫ້ໂທ.",
+        "meds_channel_call": "ແລ້ວ. ຈະໂທເຕືອນກິນຢາ. ສົ່ງ MEDS SMS ເພື່ອຮັບ SMS.",
+        "meds_locked": "ທ່ານໝໍເປັນຜູ້ເລືອກວິທີເຕືອນ. ກະລຸນາຖາມທ່ານໝໍເພື່ອປ່ຽນ.",
+        "plan_welcome": "Ghost Signal: ທ່ານໝໍໄດ້ຕັ້ງເຕືອນກິນຢາໃຫ້ທ່ານ. ສົ່ງ MEDS LIST ເພື່ອເບິ່ງ. ສົ່ງ STOP ເພື່ອຢຸດ.",
     },
     "ar": {
         "help": "GHOST SIGNAL: أرسل سؤالك لتصلك إجابة قصيرة. "
@@ -225,6 +233,10 @@ MESSAGES = {
         "family_invite": "Ghost Signal: صاحب الرقم أدناه يطلب أن تكون جهة اتصال عائلية لتذكير الدواء. أرسل YES لتصلك رسالة إذا فاتته جرعة. الرقم:",
         "family_ok": "شكراً. ستصلك رسالة إذا فاتته جرعة. أرسل STOP للإيقاف.",
         "family_alert": "Ghost Signal: لا رد على مكالمتين للدواء. يرجى الاطمئنان على",
+        "meds_channel_sms": "تم. ستصلك تذكيرات الدواء برسالة SMS. أرسل MEDS CALL للمكالمات.",
+        "meds_channel_call": "تم. ستصلك تذكيرات الدواء بمكالمة هاتفية. أرسل MEDS SMS للرسائل.",
+        "meds_locked": "اختارت عيادتك طريقة التذكير. اطلب منها تغييرها.",
+        "plan_welcome": "Ghost Signal: قامت عيادتك بضبط تذكيرات الدواء لك. أرسل MEDS LIST لرؤيتها. أرسل STOP لإيقافها.",
     },
 }
 

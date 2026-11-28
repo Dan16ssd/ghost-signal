@@ -31,6 +31,8 @@ STOP_WORDS = {"stop", "stopall", "unsubscribe", "end", "quit", "cancel", "ຢຸ
 START_WORDS = {"start", "unstop", "ເລີ່ມ", "ابدأ", "ابدا"}
 MEDS_WORDS = {"meds", "medicine", "medicines", "pills", "gamot", "ຢາ", "دواء", "الدواء", "medicina", "medicamento",
               "médicament", "dawa", "obat", "दवा"}
+CHANNEL_WORDS = {"sms": "sms", "text": "sms", "رسالة": "sms", "ຂໍ້ຄວາມ": "sms",
+                 "call": "call", "voice": "call", "phone": "call", "مكالمة": "call", "ໂທ": "call"}
 TAKEN_WORDS = {"1", "taken", "done", "ok", "nainom", "ກິນແລ້ວ", "تم", "اخذته", "أخذته"}
 YES_WORDS = {"yes", "y", "oo", "opo", "ໂດຍ", "ແມ່ນ", "نعم", "sí", "si", "oui", "sim", "ndiyo", "ya", "हाँ", "haan"}
 PHONE = re.compile(r"^\+\d{8,15}$")
@@ -296,6 +298,14 @@ def _meds(args: list[str], sender: str, language: str, country: countries.Countr
         if not meds.can_call(chosen) or not store.set_meds_lang(sender, chosen):
             return Reply(message("meds_none", language), language, "meds")
         return Reply(message("meds_set", chosen).split(".")[0] + ".", chosen, "meds")
+    if sub in CHANNEL_WORDS and len(args) == 1:  # MEDS SMS / MEDS CALL: how reminders reach me
+        channel = CHANNEL_WORDS[sub]
+        changed, locked = store.set_channel(sender, channel)
+        if not changed and not locked:
+            return Reply(message("meds_none", language), language, "meds")
+        if not changed:
+            return Reply(message("meds_locked", language), language, "meds")
+        return Reply(message(f"meds_channel_{channel}", language), language, "meds")
     if sub in {"list", ""}:
         items = store.meds_of(sender)
         if not items:

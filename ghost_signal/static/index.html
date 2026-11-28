@@ -170,8 +170,52 @@
     start: 'The ghost is back. Ask anything.',
     help: 'Tip: tap the keypad like an old phone, or just type.',
   };
-  setInterval(() => { clock.textContent = new Date().toTimeString().slice(0, 5); }, 1000);
-  clock.textContent = new Date().toTimeString().slice(0, 5);
+  // The phone's clock and screen follow the "Texting from" country: its local time and language.
+  const UI = {
+    en: { greet: '👻 A ghost is listening. Text a question, or HELP for commands.', type: 'Type a question...', help: 'Help', clear: '⌫ Clear', send: 'Send' },
+    lo: { greet: '👻 ຜີກຳລັງຟັງຢູ່. ສົ່ງຄຳຖາມ ຫຼື HELP ເພື່ອເບິ່ງຄຳສັ່ງ.', type: 'ພິມຄຳຖາມ...', help: 'ຊ່ວຍ', clear: '⌫ ລຶບ', send: 'ສົ່ງ' },
+    ar: { greet: '👻 شبح يستمع. أرسل سؤالك، أو HELP لمعرفة الأوامر.', type: 'اكتب سؤالك...', help: 'مساعدة', clear: '⌫ مسح', send: 'إرسال' },
+    tl: { greet: '👻 May multong nakikinig. Mag-text ng tanong, o HELP para sa mga utos.', type: 'Mag-type ng tanong...', help: 'Tulong', clear: '⌫ Burahin', send: 'Ipadala' },
+    sw: { greet: '👻 Mzimu unasikiliza. Tuma swali, au HELP kwa amri.', type: 'Andika swali...', help: 'Msaada', clear: '⌫ Futa', send: 'Tuma' },
+    hi: { greet: '👻 एक भूत सुन रहा है। सवाल भेजें, या आदेशों के लिए HELP भेजें।', type: 'सवाल लिखें...', help: 'मदद', clear: '⌫ मिटाएँ', send: 'भेजें' },
+    bn: { greet: '👻 একটি ভূত শুনছে। প্রশ্ন পাঠান, অথবা কমান্ডের জন্য HELP পাঠান।', type: 'প্রশ্ন লিখুন...', help: 'সাহায্য', clear: '⌫ মুছুন', send: 'পাঠান' },
+    es: { greet: '👻 Un fantasma escucha. Envía una pregunta, o HELP para ver los comandos.', type: 'Escribe una pregunta...', help: 'Ayuda', clear: '⌫ Borrar', send: 'Enviar' },
+    pt: { greet: '👻 Um fantasma está ouvindo. Mande uma pergunta, ou HELP para ver os comandos.', type: 'Escreva uma pergunta...', help: 'Ajuda', clear: '⌫ Apagar', send: 'Enviar' },
+    id: { greet: '👻 Hantu sedang mendengar. Kirim pertanyaan, atau HELP untuk perintah.', type: 'Ketik pertanyaan...', help: 'Bantuan', clear: '⌫ Hapus', send: 'Kirim' },
+  };
+  let phoneTz;  // undefined = this computer's own time zone ("Anywhere")
+  let greeting = null;
+  function tick() {
+    try {
+      clock.textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: phoneTz }).format(new Date());
+    } catch (e) { clock.textContent = new Date().toTimeString().slice(0, 5); }
+  }
+  function applyLanguage(lang) {
+    const t = UI[lang] || UI.en;
+    const rtl = lang === 'ar';
+    document.querySelector('.lcd').dir = rtl ? 'rtl' : 'ltr';
+    document.querySelector('.lcd').lang = lang;
+    input.placeholder = t.type;
+    document.querySelector('[data-ex="HELP"]').textContent = t.help;
+    document.querySelector('[data-clear]').textContent = t.clear;
+    document.getElementById('send').textContent = t.send;
+    if (greeting) greeting.textContent = t.greet;
+  }
+  async function applyCountry() {
+    const code = countrySel.value;
+    if (!code) { phoneTz = undefined; applyLanguage('en'); tick(); return; }
+    try {
+      const r = await fetch('/api/country/' + code);
+      if (!r.ok) throw new Error('unknown country');
+      const c = await r.json();
+      phoneTz = c.tz;
+      applyLanguage(c.lang);
+    } catch (e) { phoneTz = undefined; applyLanguage('en'); }
+    tick();
+  }
+  countrySel.addEventListener('change', applyCountry);
+  setInterval(tick, 1000);
+  tick();
 
   function add(text, who, meta) {
     const div = document.createElement('div');
@@ -221,7 +265,10 @@
   });
   document.getElementById('send').addEventListener('click', () => send(input.value));
   document.querySelectorAll('[data-ex]').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.country) countrySel.value = b.dataset.country;
+    if (b.dataset.country && countrySel.value !== b.dataset.country) {
+      countrySel.value = b.dataset.country;
+      applyCountry();
+    }
     send(b.dataset.ex);
   }));
   // Clear: tap deletes one letter (like the C key), hold clears the screen.
@@ -327,7 +374,8 @@
       for (const c of data.calls || []) ring(c);
     } catch (e) { /* offline: try again next tick */ }
   }, 15000);
-  add('👻 A ghost is listening. Text a question, or HELP for commands.', 'them');
+  greeting = add(UI.en.greet, 'them');
+  applyCountry();
 </script>
 </body>
 </html>

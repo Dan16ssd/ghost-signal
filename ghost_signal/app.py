@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import logging
 import re
 import time
@@ -17,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, answer, countries, meds, store, twilio_sms
+from . import __version__, answer, countries, meds, provider, sms, store, twilio_sms
 from . import lang as L
 from .config import settings
 
@@ -77,6 +78,14 @@ def run_doses(now: float | None = None) -> int:
                 _send(contact, f"{answer.message('family_alert', language)} {m.number} ({m.what})")
             continue
         retry_at = now + meds.RETRY_MINUTES * 60
+        if m.channel == "sms":  # the clinic or the patient chose texts over calls
+            store.dose_tried(d.id, retry_at)
+            text = _dose_sms(m)
+            if m.number.startswith("web:"):
+                store.web_message(m.number, text)
+            else:
+                _send(m.number, text)
+            continue
         if m.number.startswith("web:"):
             store.dose_tried(d.id, retry_at, ring_web=True)  # the simulator phone rings
             continue
@@ -91,8 +100,16 @@ def run_doses(now: float | None = None) -> int:
                 continue
             except Exception:  # noqa: BLE001 - fall back to an SMS reminder
                 log.exception("call to %s failed", countries.mask(m.number))
-        _send(m.number, f"{answer.message('meds_due', m.lang)} {m.what}. {answer.message('meds_press', m.lang)}")
+        _send(m.number, _dose_sms(m))
     return calls
+
+
+def _dose_sms(m: store.Med) -> str:
+    """'Fatima, MEDICINE TIME: Metformin 500 mg. Reply 1 when you have taken it.'"""
+    name = _first_name(m)
+    head = f"{name}, " if name else ""
+    return sms.fit(f"{head}{answer.message('meds_due', m.lang)} {m.what}. {answer.message('meds_press', m.lang)}",
+                   settings.max_segments)
 
 
 async def _reminder_loop() -> None:
@@ -137,6 +154,15 @@ def health() -> dict:
     }
 
 
+@app.get("/api/country/{code}")
+def country_info(code: str) -> dict:
+    """The simulator phone's clock and screen language for the 'Texting from' country."""
+    c = countries.from_code(code)
+    if c is None:
+        raise HTTPException(status_code=404, detail="Unknown country.")
+    return {"code": c.code, "lang": c.lang, "tz": countries.timezone(c)}
+
+
 class Ask(BaseModel):
     text: str = Field(max_length=480)
     country: str | None = Field(default=None, max_length=2)  # simulator: pretend to text from here
@@ -168,7 +194,22 @@ def _call_text(d: store.Dose) -> tuple[str, str, str]:
     """What the voice says, the language it is spoken in, and the browser speech code."""
     m = store.med(d.med_id)
     script, say_lang, _ = answer.call_voice(m.lang)
-    return " ".join(meds.call_parts(m.lang, m.spoken, script)), meds.voice_language(m.lang), meds.browser_lang(say_lang)
+    parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m))
+    return " ".join(parts), meds.voice_language(m.lang), meds.browser_lang(say_lang)
+
+
+def _first_name(m: store.Med) -> str:
+    """The first name of a clinic patient ('' for medicines set by SMS)."""
+    p = store.patient(m.patient_id) if m.patient_id else None
+    return p.name.split()[0] if p and p.name.strip() else ""
+
+
+def _spoken_name(m: store.Med) -> str:
+    """The name the call voice says. A Thai voice cannot read a Lao-script name, so it is left out."""
+    name = _first_name(m)
+    if name and meds.voice_language(m.lang) != m.lang and not name.isascii():
+        return ""
+    return name
 
 
 @app.get("/api/inbox")
@@ -179,7 +220,8 @@ def inbox(request: Request) -> dict:
     for d in store.web_rings(sender):
         text, spoken_in, voice = _call_text(d)
         calls.append({"dose": d.id, "text": text, "spoken_in": spoken_in, "voice": voice})
-    return {"messages": [answer.due_text(r) for r in store.inbox(sender)], "calls": calls}
+    texts = [answer.due_text(r) for r in store.inbox(sender)] + store.web_messages(sender)
+    return {"messages": texts, "calls": calls}
 
 
 class RealCall(BaseModel):
@@ -221,6 +263,209 @@ def press(dose_id: int, body: Press, request: Request) -> dict:
         answer.confirm_dose(dose_id)
         return {"reply": script["thanks"], "voice": voice}
     return {"reply": script["retry"], "voice": voice}
+
+
+# --- Clinic dashboard -------------------------------------------------------------------
+
+SIM = "sim"  # the patient number that means "this browser's simulator phone"
+CODE = re.compile(r"^[a-z]{2,3}$")
+HISTORY_DAYS = 30
+
+
+@app.get("/dashboard")
+def dashboard() -> FileResponse:
+    return FileResponse(STATIC / "dashboard.html")
+
+
+def _clinic_scope(request: Request) -> str | None:
+    """Who may see what. With GHOST_PROVIDER_KEY: the key is required and the clinic sees every
+    patient (None). Without it (demo): each browser sees only patients on its own simulator phone."""
+    if settings.provider_key:
+        given = request.headers.get("X-Provider-Key", "")
+        if not hmac.compare_digest(given.encode(), settings.provider_key.encode()):
+            raise HTTPException(status_code=401, detail="Wrong or missing clinic key.")
+        return None
+    return _web_sender(request)
+
+
+def _own_patient(patient_id: int, scope: str | None) -> store.Patient:
+    p = store.patient(patient_id)
+    if p is None or (scope is not None and p.number != scope):
+        raise HTTPException(status_code=404, detail="No such patient.")
+    return p
+
+
+class PlanMed(BaseModel):
+    drug: str = Field(min_length=1, max_length=60)
+    dose: str = Field(default="", max_length=40)
+    times: list[str] = Field(min_length=1, max_length=meds.MAX_TIMES)
+
+
+class NewPatient(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    number: str = Field(max_length=20)  # +E.164, or "sim" for the simulator phone
+    country: str | None = Field(default=None, max_length=2)  # simulator phone only: where it "lives"
+    lang: str = Field(default="auto", max_length=4)
+    channel: str = "call"
+    locked: bool = False
+    family: str = Field(default="", max_length=20)
+    meds: list[PlanMed] = Field(min_length=1, max_length=provider.MAX_PLAN_MEDS)
+
+
+def _plan_times(times: list[str]) -> str:
+    clean = sorted({t.strip() for t in times})
+    if not clean or not all(provider.valid_time(t) for t in clean):
+        raise HTTPException(status_code=422, detail="Times must look like 08:00.")
+    return ",".join(clean)
+
+
+def _patient_view(p: store.Patient, scope: str | None) -> dict:
+    plan = store.plan_of(p.id)
+    tz = plan[0].tz if plan else countries.timezone(countries.from_number(p.number))
+    stats = provider.adherence(store.history(p.id, time.time() - HISTORY_DAYS * 86400), tz)
+    upcoming = [d.due for m in plan if (d := store.next_dose(m.id))]
+    return {
+        "id": p.id,
+        "name": p.name,
+        "number": "Simulator phone" if p.number.startswith("web:") else p.number,
+        "simulator": p.number.startswith("web:"),
+        "lang": p.lang,
+        "tz": tz,
+        "channel": plan[0].channel if plan else "call",
+        "locked": bool(plan[0].locked) if plan else False,
+        "stopped": store.opted_out(p.number),
+        "meds": [{"id": m.id, "what": m.what, "times": m.times.split(","),
+                  "next": (d.due if (d := store.next_dose(m.id)) else None)} for m in plan],
+        "next": min(upcoming) if upcoming else None,
+        "family": [{"number": c, "accepted": ok} for c, ok in store.family_status(p.number)] if scope is None else [],
+        "adherence": stats,
+    }
+
+
+@app.get("/api/provider/config")
+def provider_config() -> dict:
+    return {
+        "needs_key": bool(settings.provider_key),
+        "ai": answer.settings.use_llm,
+        "voices": sorted(meds.VOICES),
+        "written": sorted(L.MESSAGES),
+        "default_times": provider.DEFAULT_TIMES,
+    }
+
+
+@app.get("/api/provider/patients")
+def provider_patients(request: Request) -> dict:
+    scope = _clinic_scope(request)
+    return {"patients": [_patient_view(p, scope) for p in store.patients(scope)]}
+
+
+@app.post("/api/provider/patients")
+def provider_add(body: NewPatient, request: Request) -> dict:
+    scope = _clinic_scope(request)
+    raw = body.number.strip().replace(" ", "")
+    if raw.lower() == SIM:
+        number = _web_sender(request)
+        country = countries.from_code(body.country)
+    elif scope is not None:
+        raise HTTPException(status_code=403, detail="Demo mode: only the simulator phone can be a patient. "
+                                                    "Set GHOST_PROVIDER_KEY to add real numbers.")
+    elif answer.PHONE.match(raw):
+        number, country = raw, countries.from_number(raw)
+    else:
+        raise HTTPException(status_code=422, detail="Phone number must start with + and the country code.")
+    if store.opted_out(number):
+        raise HTTPException(status_code=409, detail="This phone sent STOP. It must send START first.")
+    if body.channel not in provider.CHANNELS:
+        raise HTTPException(status_code=422, detail="Channel must be call or sms.")
+    lang = body.lang.lower().strip()
+    if lang == "auto":
+        lang = country.lang if country else "en"
+    elif not CODE.match(lang):
+        raise HTTPException(status_code=422, detail="Language must be a code like en, lo, ar.")
+    times = [_plan_times(m.times) for m in body.meds]
+    tz = countries.timezone(country)
+
+    pid = store.add_patient(body.name.strip(), number, lang)
+    for m, t in zip(body.meds, times):
+        what = f"{m.drug.strip()} {m.dose.strip()}".strip()[:80]
+        med_id = store.add_med(number, t, what, answer._spoken_what(what, lang), lang, tz,
+                               channel=body.channel, locked=body.locked, patient_id=pid)
+        store.add_dose(med_id, meds.next_due(t, tz, time.time()))
+    welcome = answer.message("plan_welcome", lang)
+    if number.startswith("web:"):
+        store.web_message(number, welcome)
+    else:
+        _send(number, welcome)
+    family = body.family.strip().replace(" ", "")
+    if family and scope is None and answer.PHONE.match(family) and family != number:
+        store.invite_family(number, family)
+        c = countries.from_number(family)
+        _send(family, f"{answer.message('family_invite', c.lang if c else lang)} {number}")
+    log.info("clinic plan %s for %s: %d medicines", pid, countries.mask(number), len(body.meds))
+    return _patient_view(store.patient(pid), scope)
+
+
+@app.delete("/api/provider/patients/{patient_id}")
+def provider_delete(patient_id: int, request: Request) -> dict:
+    _own_patient(patient_id, scope := _clinic_scope(request))
+    store.delete_patient(patient_id)
+    return {"ok": True, "scope": "all" if scope is None else "mine"}
+
+
+class Channel(BaseModel):
+    channel: str
+    locked: bool = False
+
+
+@app.patch("/api/provider/patients/{patient_id}/channel")
+def provider_channel(patient_id: int, body: Channel, request: Request) -> dict:
+    scope = _clinic_scope(request)
+    p = _own_patient(patient_id, scope)
+    if body.channel not in provider.CHANNELS:
+        raise HTTPException(status_code=422, detail="Channel must be call or sms.")
+    store.set_plan_channel(patient_id, body.channel, body.locked)
+    return _patient_view(p, scope)
+
+
+@app.post("/api/provider/patients/{patient_id}/test")
+def provider_test(patient_id: int, request: Request) -> dict:
+    """Make the patient's next dose due now, so the phone rings (or gets the SMS) within seconds."""
+    scope = _clinic_scope(request)
+    p = _own_patient(patient_id, scope)
+    if store.opted_out(p.number):
+        raise HTTPException(status_code=409, detail="This phone sent STOP.")
+    upcoming = [d for m in store.plan_of(patient_id) if (d := store.next_dose(m.id))]
+    if not upcoming:
+        raise HTTPException(status_code=409, detail="No medicine planned.")
+    first = min(upcoming, key=lambda d: d.due)
+    store.make_due_now(first.id)
+    run_doses()
+    return {"ok": True, "dose": first.id, "simulator": p.number.startswith("web:")}
+
+
+class Prescription(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@app.post("/api/provider/parse")
+def provider_parse(body: Prescription, request: Request) -> dict:
+    scope = _clinic_scope(request)
+    if not allowed(scope or "clinic"):
+        raise HTTPException(status_code=429, detail="Too many requests this hour.")
+    rows, method = provider.read_prescription(body.text)
+    return {"meds": rows, "method": method}
+
+
+@app.get("/api/provider/patients/{patient_id}/insight")
+def provider_insight(patient_id: int, request: Request) -> dict:
+    scope = _clinic_scope(request)
+    p = _own_patient(patient_id, scope)
+    if not allowed(scope or "clinic"):
+        raise HTTPException(status_code=429, detail="Too many requests this hour.")
+    view = _patient_view(p, scope)
+    plan = [{"what": m["what"], "times": m["times"]} for m in view["meds"]]
+    text, method = provider.insight(p.name, view["adherence"], plan)
+    return {"text": text, "method": method}
 
 
 def _reply_later(to: str, text: str) -> None:
@@ -310,7 +555,7 @@ async def voice_dose(dose_id: int, request: Request) -> Response:
         return _voice(twilio_sms.voice_twiml([script["thanks"]], say_lang, voice))
     action = f"{settings.public_base_url}/voice/answer/{dose_id}" if settings.public_base_url \
         else f"/voice/answer/{dose_id}"
-    parts = meds.call_parts(m.lang, m.spoken, script)
+    parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m))
     return _voice(twilio_sms.voice_twiml(parts, say_lang, voice, gather_action=action,
                                          after_gather=script["retry"]))
 
