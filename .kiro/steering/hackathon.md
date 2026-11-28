@@ -66,8 +66,9 @@ Do not create or modify hackathon files outside this folder.
 ## Auto-push rule
 After every code or file change, run:
 ```
-git add -A && git commit -m "<short description of what changed>" && git push
+git add -A && git commit -m "<short description of what changed>" && git pull --rebase origin main && git push origin main
 ```
+Teammates push too, so always `pull --rebase` before pushing. After pushing, confirm `git status -sb` shows no "ahead" count; if it does, the push failed, so report it.
 in `C:\Users\mo7me\Documents\MK projects\Khalaf Hachathons\Kiroween-Hackathon\ghost-signal`.  
 Never leave uncommitted changes. Commit messages should be concise and descriptive.
 
