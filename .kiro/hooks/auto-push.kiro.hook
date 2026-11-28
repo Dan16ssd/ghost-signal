@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "name": "Auto-push to GitHub after every change",
+  "description": "After any file is saved, stage all changes, commit with a short message, and push to origin/main.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "**/*"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A file was just saved. Run the following in the repo root (C:\\Users\\mo7me\\Documents\\MK projects\\Khalaf Hachathons\\Kiroween-Hackathon\\ghost-signal):\n1. `git add -A`\n2. `git status` — if there is nothing to commit, stop and say so in one line.\n3. `git commit -m \"<concise description of what changed>\"` — write the message yourself based on what files changed.\n4. `git push`\nReport the commit hash and message in one line. If push fails, report the error clearly."
+  }
+}
