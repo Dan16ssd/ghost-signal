@@ -11,7 +11,9 @@
 - `ghost_signal/sms.py`       GSM-7 / UCS-2 length rules and `fit()`
 - `ghost_signal/twilio_sms.py` signature check, TwiML, send SMS
 - `ghost_signal/mcp_server.py` the engine as MCP tools for Kiro
+- `ghost_signal/provider.py`  clinic plans: prescription reader (rules + AI), default times, adherence, insight
 - `ghost_signal/static/index.html` old-phone simulator (multi-tap keypad, country picker, inbox)
+- `ghost_signal/static/dashboard.html` clinic care console at `/dashboard` (`/api/provider/*`)
 - `tests/`                    unit + property tests (network stubbed, in-memory DB)
 - `.kiro/specs/<feature>/`    one spec per feature: requirements, design, tasks
 
