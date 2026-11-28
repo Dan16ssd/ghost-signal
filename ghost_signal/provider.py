@@ -118,7 +118,7 @@ in the text, and never change a dose. If there are no medicines, reply exactly: 
 
 
 def parse_ai_plan(reply: str | None) -> list[dict] | None:
-    """Claude's JSON -> checked plan rows; None if it is not usable."""
+    """The AI's JSON -> checked plan rows; None if it is not usable."""
     if not reply or reply.strip() == "NONE":
         return None
     m = re.search(r"\{.*\}", reply, re.S)
@@ -141,7 +141,7 @@ def read_prescription(text: str) -> tuple[list[dict], str]:
     """(plan rows, 'ai' | 'rules'). AI first when it is on; rules if AI is off or fails."""
     if answer.settings.use_llm:
         try:
-            rows = parse_ai_plan(answer._claude(AI_PLAN_PROMPT, text[:2000], max_tokens=1500))
+            rows = parse_ai_plan(answer._ai(AI_PLAN_PROMPT, text[:2000], max_tokens=1500))
             if rows:
                 return rows, "ai"
         except Exception:  # noqa: BLE001 - rules still work
@@ -210,7 +210,7 @@ def insight(name: str, stats: dict, plan: list[dict]) -> tuple[str, str]:
         try:
             # The first name makes the summary read like a colleague wrote it. The phone number never leaves.
             first = name.split()[0] if name.strip() else "the patient"
-            text = answer._claude(INSIGHT_PROMPT + f" Call the patient {first}.", json.dumps(facts), max_tokens=800)
+            text = answer._ai(INSIGHT_PROMPT + f" Call the patient {first}.", json.dumps(facts), max_tokens=800)
             if text:
                 return re.sub(r"\s+", " ", text).strip(), "ai"
         except Exception:  # noqa: BLE001

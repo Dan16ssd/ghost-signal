@@ -67,7 +67,7 @@ flowchart LR
     A --> L["Country & Language<br/>(93 codes, 50+ langs)"]
     L --> M["Medicine & Reminder<br/>Scheduler (SQLite)"]
     L --> S["Trusted Sources<br/>(Wikipedia, Open-Meteo,<br/>ExchangeRate-API)"]
-    S --> AI["Claude Answer Writer<br/>(or extract fallback)"]
+    S --> AI["Vultr AI model writes the answer<br/>(or extract fallback)"]
     AI --> F["SMS Fitter<br/>(<= 3 GSM-7 / UCS-2 parts)"]
     F --> P
     M -- "Daily dose due" --> V["Twilio Voice Call<br/>(17 voices; press 1)"]
@@ -102,7 +102,7 @@ Read the full build log in [`docs/kiro-journal.md`](docs/kiro-journal.md).
 ## Features
 
 - **Daily medicine reminder calls** in 17 spoken languages (hand-written call scripts in English, Arabic, Spanish, French, Portuguese, Hindi, Tagalog, and Thai; the other voiced languages are being written once in Kiro by the `offline-languages` spec; SMS fallback for unvoiced languages)
-- **Runs with no paid AI key:** medicine calls, reminders, weather, rates and STOP/START need no AI; with no `ANTHROPIC_API_KEY`, answers use plain source extracts
+- **Runs with no paid AI key:** medicine calls, reminders, weather, rates and STOP/START need no AI; with no `VULTR_API_KEY`, answers use plain source extracts
 - **Two-strike family escalation** with explicit `YES` opt-in so caregivers only get alerted when two calls go unanswered
 - **Zero-guesswork SMS answers** sourced strictly from Wikipedia, Open-Meteo, and ExchangeRate-API with source links and health-worker reminders
 - **50+ languages and 93 countries** detected automatically from message text and phone calling code
@@ -115,7 +115,7 @@ Read the full build log in [`docs/kiro-journal.md`](docs/kiro-journal.md).
 ghost-signal/
 ├── ghost_signal/
 │   ├── app.py            FastAPI server, Twilio SMS/Voice webhooks, background scheduler
-│   ├── answer.py         Command router, grounded Claude Q&A, extract fallback
+│   ├── answer.py         Command router, grounded Q&A by a Vultr model, extract fallback
 │   ├── meds.py           Daily medicine schedules, 17 Twilio voices, hand-written call scripts
 │   ├── reminders.py      Time-zone-aware reminder parsing & scheduling
 │   ├── sms.py            GSM-7 / UCS-2 encoding and <=3 segment fitter
@@ -136,7 +136,7 @@ ghost-signal/
 
 ## Run it yourself
 
-**Requirements:** Python 3.11+ (tested on 3.11–3.13). No API keys are needed. Without `ANTHROPIC_API_KEY` the app runs in no-AI mode: medicine calls, reminders, weather and rates work fully; questions get plain source extracts.
+**Requirements:** Python 3.11+ (tested on 3.11–3.13). No API keys are needed. Without `VULTR_API_KEY` (Vultr Serverless Inference) the app runs in no-AI mode: medicine calls, reminders, weather and rates work fully; questions get plain source extracts.
 
 ### Local development & tests
 
@@ -152,7 +152,7 @@ python -m ghost_signal.mcp_server   # run Ghost Signal as a stdio MCP server
 
 ### Deploy on Render
 
-`Dockerfile` and `render.yaml` target Render's free tier: create a **Blueprint** from this repository, then set `PUBLIC_BASE_URL` (and the three `TWILIO_*` values for real calls) in the Render dashboard. `ANTHROPIC_API_KEY` is optional.
+`Dockerfile` and `render.yaml` target Render's free tier: create a **Blueprint** from this repository, then set `PUBLIC_BASE_URL` (and the three `TWILIO_*` values for real calls) in the Render dashboard. `VULTR_API_KEY` is optional.
 
 On the free tier the service sleeps when idle (keep the simulator page open while demoing; it polls every 15 s) and its SQLite file resets on restart. For real daily use, choose a paid instance and mount a disk at `/data` with `GHOST_DB=/data/ghost_signal.db`.
 

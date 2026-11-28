@@ -39,10 +39,11 @@ PHONE = re.compile(r"^\+\d{8,15}$")
 DEFAULT_RATE_TARGETS = ["LAK", "EGP", "PHP", "EUR"]
 CURRENCY = re.compile(r"^[A-Za-z]{3}$")
 
-SYSTEM_PROMPT = """You answer questions sent by SMS from basic phones, often by people with no internet (often older people in rural Laos and elsewhere).
+SYSTEM_PROMPT = """You answer questions sent by SMS from basic phones, often by older people with no internet.
 Rules:
 - Answer ONLY from the sources given. If they do not answer the question, reply exactly: NOT_FOUND
-- Reply in the same language as the question, even if the sources are in another language.
+- The sources may be written in a different language than the question. That is expected: read them, then write the answer in the language of the question. Reply NOT_FOUND only when the sources really do not contain the answer.
+- LANGUAGE: look at the script of the Question line and answer in exactly that language (an Arabic question gets an Arabic answer, a Lao question a Lao answer, a Spanish question a Spanish answer).
 - Plain text, no markdown, no emoji, no line breaks.
 - Be short: at most {limit} characters. Lead with the direct answer.
 - For health, medicine or safety questions, add "see a health worker" (in the reply language).
@@ -102,46 +103,25 @@ class BudgetSpent(RuntimeError):
 
 VULTR_URL = "https://api.vultrinference.com/v1/chat/completions"
 
-# Vultr's open models read "answer only from the sources" and "reply in the question's language" as a
-# conflict when the source is English, and some copy the language named in the prompt. Tested on
-# deepseek, glm and mimo: this note stops the false NOT_FOUND replies and the wrong-language answers.
-VULTR_ANSWER_NOTE = """
-- The sources may be written in a different language than the question. That is expected: read them, then write the answer in the language of the question. Reply NOT_FOUND only when the sources really do not contain the answer.
-- LANGUAGE: look at the script of the Question line and answer in exactly that language (an Arabic question gets an Arabic answer, a Lao question a Lao answer). Never answer in Lao unless the question is in Lao."""
 
+def _ai(system: str, user: str, max_tokens: int = 2000) -> str:
+    """One call to a Vultr Serverless Inference model (OpenAI-compatible chat API). Returns the text.
 
-def _claude(system: str, user: str, max_tokens: int = 2000, backup_note: str = "") -> str | None:
-    """One AI call. Claude first; a Vultr model when Claude fails or is not configured.
-
-    Returns the text, or None when Claude refuses. A refusal is not retried on another model.
-    `backup_note` is extra instruction added to the system prompt only when Vultr answers.
+    Raises on any failure (network, HTTP error, empty reply); callers fall back to plain extracts.
     """
+    import httpx
+
     if store.used_today("ai") >= settings.max_ai_calls_per_day:
         raise BudgetSpent("daily AI budget reached")
     store.count("ai")
-
-    if not settings.vultr_api_key:
-        return _anthropic(system, user, max_tokens)
-    if not settings.claude_first:
-        return _vultr(system + backup_note, user, max_tokens)
-    try:
-        return _anthropic(system, user, max_tokens)
-    except Exception:  # noqa: BLE001 - Claude is down, rate limited or timed out: the backup answers
-        log.warning("Claude call failed; trying Vultr %s", settings.vultr_model, exc_info=True)
-        return _vultr(system + backup_note, user, max_tokens)
-
-
-def _vultr(system: str, user: str, max_tokens: int) -> str:
-    """One chat call to a Vultr Serverless Inference model (OpenAI-compatible API)."""
-    import httpx
 
     response = httpx.post(
         VULTR_URL,
         headers={"Authorization": f"Bearer {settings.vultr_api_key}"},
         json={
             "model": settings.vultr_model,
-            # These models think first; with a small limit the thinking uses it all and the reply is empty.
-            "max_tokens": max(max_tokens, 1500),
+            # These models think before they answer; with a small limit the thinking uses it all and the reply is empty.
+            "max_tokens": max(max_tokens, 3000),
             "temperature": 0.2,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         },
@@ -150,26 +130,8 @@ def _vultr(system: str, user: str, max_tokens: int) -> str:
     response.raise_for_status()
     text = (response.json()["choices"][0]["message"].get("content") or "").strip()
     if not text:
-        raise RuntimeError("Vultr returned an empty reply")
+        raise RuntimeError("the AI returned an empty reply")
     return text
-
-
-def _anthropic(system: str, user: str, max_tokens: int) -> str | None:
-    import anthropic
-
-    client = anthropic.Anthropic(timeout=30.0, max_retries=1)
-    response = client.beta.messages.create(
-        model=settings.model,
-        max_tokens=max_tokens,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        output_config={"effort": "low"},
-        system=system,
-        messages=[{"role": "user", "content": user}],
-    )
-    if response.stop_reason == "refusal":
-        return None
-    return " ".join(b.text for b in response.content if b.type == "text").strip()
 
 
 @lru_cache(maxsize=512)
@@ -179,7 +141,7 @@ def _translated(key: str, language: str) -> str:
     if language in L.MESSAGES or not settings.use_llm:
         return L.msg(key, language)
     try:
-        text = _claude(
+        text = _ai(
             f"Translate this SMS into the language with code '{language}'. Keep 'GHOST SIGNAL' and the "
             "English command words (HELP, WEATHER, RATE) as they are. Reply with the translation only.",
             english,
@@ -199,12 +161,11 @@ def message(key: str, language: str) -> str:
 
 
 def _llm_answer(question: str, found: list[sources.Source], language: str) -> tuple[str, int] | None:
-    """Claude writes the answer: (text, index of the source used), or None if not found."""
+    """The AI writes the answer: (text, index of the source used), or None if not found."""
     docs = "\n\n".join(
         f'<source n="{i + 1}" title="{s.title}">\n{s.text}\n</source>' for i, s in enumerate(found)
     )
-    text = _claude(SYSTEM_PROMPT.format(limit=_char_budget(language)), f"{docs}\n\nQuestion: {question}",
-                   backup_note=VULTR_ANSWER_NOTE)
+    text = _ai(SYSTEM_PROMPT.format(limit=_char_budget(language)), f"{docs}\n\nQuestion: {question}")
     if not text or "NOT_FOUND" in text:
         return None
     used = 0
@@ -219,7 +180,7 @@ def _english_sources(question: str, language: str) -> list[sources.Source]:
     """English Wikipedia, with the question turned into English keywords if AI is on."""
     if language != "en" and settings.use_llm:
         try:
-            query = _claude(QUERY_PROMPT, question, max_tokens=1000)
+            query = _ai(QUERY_PROMPT, question, max_tokens=1000)
             if query:
                 found = sources.wikipedia(query.strip().strip('"'), "en")
                 if found:
@@ -274,7 +235,7 @@ def _remind(args: list[str], sender: str, language: str, country: countries.Coun
     if parsed is None and settings.use_llm:
         try:
             prompt = reminders.AI_PROMPT.format(now=now.strftime("%Y-%m-%dT%H:%M"), weekday=now.strftime("%A"))
-            parsed = reminders.parse_ai_reply(_claude(prompt, text, max_tokens=1000), now)
+            parsed = reminders.parse_ai_reply(_ai(prompt, text, max_tokens=1000), now)
         except Exception:  # noqa: BLE001
             log.exception("reminder AI parse failed")
     if parsed is None or not reminders.in_range(parsed[0], now):
@@ -304,7 +265,7 @@ def call_voice(language: str) -> tuple[dict[str, str], str, str]:
 @lru_cache(maxsize=256)
 def _translated_line(text: str, language: str) -> str:
     try:
-        out = _claude(f"Translate this phone-call sentence into the language with code '{language}'. "
+        out = _ai(f"Translate this phone-call sentence into the language with code '{language}'. "
                       "Keep 'Ghost Signal' as it is. Reply with the translation only.", text, max_tokens=500)
     except Exception:  # noqa: BLE001
         log.exception("call script translation failed")
@@ -320,7 +281,7 @@ def _spoken_what(what: str, language: str) -> str:
     if not settings.use_llm:
         return ""  # the voice cannot read this script; the call still says it is medicine time
     try:
-        out = _claude(f"Write this medicine name in the language with code '{target}' so a "
+        out = _ai(f"Write this medicine name in the language with code '{target}' so a "
                       f"text-to-speech voice can read it. Reply with the words only.", what, max_tokens=300)
     except Exception:  # noqa: BLE001
         log.exception("medicine name translation failed")
@@ -391,7 +352,7 @@ def _meds(args: list[str], sender: str, language: str, country: countries.Countr
             parsed = ([due.strftime("%H:%M")], what[:80])
     if parsed is None and settings.use_llm:
         try:
-            parsed = meds.parse_ai_reply(_claude(meds.AI_PROMPT, text, max_tokens=500))
+            parsed = meds.parse_ai_reply(_ai(meds.AI_PROMPT, text, max_tokens=500))
         except Exception:  # noqa: BLE001
             log.exception("meds AI parse failed")
     if parsed is None:
@@ -477,7 +438,7 @@ def handle(text: str, sender: str | None = None, country: countries.Country | No
             forecast = sources.weather(city)
             if forecast is None and language != "en" and settings.use_llm:
                 try:  # unknown local spelling: ask for the English name once
-                    english = _claude("Reply with the English name of this city only.", city, max_tokens=1000)
+                    english = _ai("Reply with the English name of this city only.", city, max_tokens=1000)
                     forecast = sources.weather(english) if english else None
                 except Exception:  # noqa: BLE001
                     log.exception("city translation failed")

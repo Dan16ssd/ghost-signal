@@ -8,7 +8,7 @@ from hypothesis import HealthCheck, given, settings as hsettings, strategies as 
 
 from ghost_signal import answer, app as appmod, reminders, store
 from ghost_signal.config import Settings
-from tests.test_answer_and_app import _FakeClaude, offline  # noqa: F401
+from tests.test_answer_and_app import _FakeAI, fake_ai, offline  # noqa: F401
 
 VTE = ZoneInfo("Asia/Vientiane")
 NOW = datetime(2026, 11, 27, 18, 0, tzinfo=VTE)  # Friday 18:00 in Laos
@@ -96,12 +96,11 @@ def test_bad_time_explains_how():
 
 
 def test_arabic_reminder_through_ai(monkeypatch):
-    import anthropic
 
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
     tomorrow = (datetime.now(ZoneInfo("Africa/Cairo")) + timedelta(days=1)).strftime("%Y-%m-%d")
-    monkeypatch.setattr(_FakeClaude, "reply", '{"when": "' + tomorrow + 'T20:00", "what": "الدواء"}')
-    monkeypatch.setattr(anthropic, "Anthropic", _FakeClaude)
+    monkeypatch.setattr(_FakeAI, "reply", '{"when": "' + tomorrow + 'T20:00", "what": "الدواء"}')
+    fake_ai(monkeypatch, _FakeAI)
     r = answer.handle("ذكرني غدا الساعة 8 مساء بالدواء", sender="+201001234567")
     assert r.kind == "remind" and r.lang == "ar" and f"{tomorrow} 20:00" in r.text
 

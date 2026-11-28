@@ -23,23 +23,16 @@ def _flag(name: str, default: bool) -> bool:
 @dataclass(frozen=True)
 class Settings:
     # Answer writing
-    # No key -> no AI: answers use plain source extracts, fixed messages fall back to English.
-    # Claude is tried first; a Vultr model is the backup (or the only AI when there is no Anthropic key).
-    use_llm: bool = _flag("GHOST_USE_LLM", True) and bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("VULTR_API_KEY"))
-    model: str = os.getenv("GHOST_MODEL", "claude-opus-5-5")
-    anthropic_key: bool = bool(os.getenv("ANTHROPIC_API_KEY"))
+    # The AI is a Vultr Serverless Inference model. No key -> no AI: answers use plain source extracts,
+    # fixed messages fall back to English.
+    use_llm: bool = _flag("GHOST_USE_LLM", True) and bool(os.getenv("VULTR_API_KEY"))
     vultr_api_key: str = os.getenv("VULTR_API_KEY", "")
-    vultr_model: str = os.getenv("VULTR_MODEL", "deepseek-v4.1-flash-1017")
-
-    @property
-    def claude_first(self) -> bool:
-        """Claude is tried first, unless Vultr is the only AI configured."""
-        return self.anthropic_key or not self.vultr_api_key
+    vultr_model: str = os.getenv("VULTR_MODEL", "glm-5.3-flash")
     max_segments: int = int(os.getenv("GHOST_MAX_SEGMENTS", "3"))
     # Abuse / cost guard
     max_questions_per_hour: int = int(os.getenv("GHOST_MAX_PER_HOUR", "20"))
     # Daily cap on AI calls for everyone together; above it, answers fall back to plain extracts
-    max_ai_calls_per_day: int = int(os.getenv("GHOST_MAX_AI_PER_DAY", "2000"))
+    max_ai_calls_per_day: int = int(os.getenv("GHOST_MAX_AI_PER_DAY", "50"))
     max_reminders: int = int(os.getenv("GHOST_MAX_REMINDERS", "5"))
     # Medicine calls (Twilio Voice). Off = SMS reminders only.
     voice_calls: bool = _flag("GHOST_VOICE_CALLS", True)

@@ -12,7 +12,7 @@ from hypothesis import HealthCheck, given, settings as hsettings, strategies as 
 
 from ghost_signal import answer, app as appmod, meds, store, twilio_sms
 from ghost_signal.config import Settings
-from tests.test_answer_and_app import _FakeClaude, offline  # noqa: F401
+from tests.test_answer_and_app import _FakeAI, fake_ai, offline  # noqa: F401
 
 EGYPT = "+201001234567"
 LAOS = "+8562055512345"
@@ -84,11 +84,10 @@ def test_list_delete_limit_and_bad_input(monkeypatch):
 
 
 def test_lao_medicine_is_spoken_in_thai(monkeypatch):
-    import anthropic
 
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    monkeypatch.setattr(_FakeClaude, "reply", "ยาความดัน")
-    monkeypatch.setattr(anthropic, "Anthropic", _FakeClaude)
+    monkeypatch.setattr(_FakeAI, "reply", "ยาความดัน")
+    fake_ai(monkeypatch, _FakeAI)
     r = answer.handle("ຢາ 8am ຢາຄວາມດັນ", sender=LAOS)
     assert r.kind == "meds" and r.lang == "lo"
     (m,) = store.meds_of(LAOS)

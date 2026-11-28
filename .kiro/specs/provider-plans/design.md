@@ -22,7 +22,7 @@ Patient texts MEDS SMS / MEDS CALL --> store.set_channel (unlocked rows only)
 ## Module `provider.py`
 - `times_for(n)` default times; `parse_plan(text)` rule reader; `AI_PLAN_PROMPT` +
   `parse_ai_plan(reply)`; `adherence(rows)` stats; `rule_insight(stats)`; `insight(stats)`
-  (Claude via `answer._claude`, budget counted, falls back to rules).
+  (Vultr model via `answer._ai`, budget counted, falls back to rules).
 
 ## API (all under `/api/provider`, JSON)
 | Method | Path | Does |

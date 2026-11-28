@@ -24,7 +24,7 @@ Run these in Kiro, one at a time. Each task is small; test after each one.
       _Requirements: 3.1, 3.2_
 - [ ] 8. Danny checks the Lao -> Thai table and listens to a Lao call in the simulator
       _Requirements: 4.2_
-- [ ] 9. Check with no key: run the server without `ANTHROPIC_API_KEY`, press the 🇲🇽 🇮🇳 🇵🇭 🇱🇦
+- [ ] 9. Check with no key: run the server without `VULTR_API_KEY`, press the 🇲🇽 🇮🇳 🇵🇭 🇱🇦
       demo buttons and a Russian/Vietnamese number in the simulator; every call and reply is in
       the right language
 - [ ] 10. Update `README.md` (languages section), `.kiro/steering/languages.md` and

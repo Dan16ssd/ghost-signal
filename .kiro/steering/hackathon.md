@@ -31,7 +31,7 @@ Every agent, hook, spec, and steering file we build here is evidence of Kiro use
 
 ## Secrets
 Secrets live only in `.env` (git-ignored). Keys in use:
-- `ANTHROPIC_API_KEY` — Claude (claude-opus-5-5) for answers and language translation.
+- `VULTR_API_KEY` - Vultr Serverless Inference model (`VULTR_MODEL`) for answers, translation and prescription reading.
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` — real SMS and voice calls.
 - `PUBLIC_BASE_URL` — public HTTPS URL Twilio calls back (e.g. Render deployment URL).
 - `GHOST_CONTACT` — repo URL or email for Wikipedia User-Agent.

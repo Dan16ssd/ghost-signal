@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from ghost_signal import answer, app as appmod, countries, store
 from ghost_signal.config import Settings
-from tests.test_answer_and_app import _FakeClaude, offline  # noqa: F401
+from tests.test_answer_and_app import _FakeAI, fake_ai, offline  # noqa: F401
 
 
 def test_stop_then_silence_then_start():
@@ -47,10 +47,9 @@ def test_twilio_retry_is_answered_once():
 
 
 def test_daily_ai_budget_falls_back_to_extract(monkeypatch):
-    import anthropic
 
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_ai_calls_per_day=1))
-    monkeypatch.setattr(anthropic, "Anthropic", _FakeClaude)
+    fake_ai(monkeypatch, _FakeAI)
     assert answer.handle("dengue").text.startswith("Dengue is a virus")  # AI answer, uses the budget
     r = answer.handle("dengue")
     assert r.kind == "answer" and r.text.startswith("Dengue fever is a mosquito-borne")  # plain extract

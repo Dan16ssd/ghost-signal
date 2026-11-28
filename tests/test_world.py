@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from ghost_signal import answer, app as appmod, countries, lang, sources
 from ghost_signal.config import Settings
-from tests.test_answer_and_app import _FakeClaude, offline  # noqa: F401 - reuse the offline fixture
+from tests.test_answer_and_app import _FakeAI, fake_ai, offline  # noqa: F401 - reuse the offline fixture
 
 
 def test_country_from_phone_number():
@@ -54,11 +54,10 @@ def test_question_searches_the_local_wikipedia(monkeypatch):
 
 
 def test_unwritten_language_gets_translated_message_once(monkeypatch):
-    import anthropic
 
     made = []
 
-    class Fake(_FakeClaude):
+    class Fake(_FakeAI):
         reply = "Los fantasmas no encontraron nada."
 
         def __init__(self, **kw):
@@ -66,7 +65,7 @@ def test_unwritten_language_gets_translated_message_once(monkeypatch):
             super().__init__(**kw)
 
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    monkeypatch.setattr(anthropic, "Anthropic", Fake)
+    fake_ai(monkeypatch, Fake)
     assert answer.message("not_found", "es") == "Los fantasmas no encontraron nada."
     assert answer.message("not_found", "es") == "Los fantasmas no encontraron nada."
     assert len(made) == 1  # cached
@@ -99,7 +98,6 @@ def test_sms_webhook_uses_sender_country(monkeypatch):
 
 
 def test_ai_retries_english_when_local_wikipedia_misses(monkeypatch):
-    import anthropic
 
     seen = []
 
@@ -110,15 +108,13 @@ def test_ai_retries_english_when_local_wikipedia_misses(monkeypatch):
 
     replies = iter(["NOT_FOUND", "dengue fever", "Dengue huenezwa na mbu. [1]"])
 
-    class Fake(_FakeClaude):
+    class Fake(_FakeAI):
         def create(self, **kw):
-            from types import SimpleNamespace as NS
-
-            return NS(stop_reason="end_turn", content=[NS(type="text", text=next(replies))])
+            return next(replies)
 
     monkeypatch.setattr(sources, "wikipedia", wiki)
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    monkeypatch.setattr(anthropic, "Anthropic", Fake)
+    fake_ai(monkeypatch, Fake)
     r = answer.handle("Homa ya dengue ni nini", sender="+254712345678")
     assert r.kind == "answer" and r.text.startswith("Dengue huenezwa na mbu")
     assert seen == [("Homa ya dengue ni nini", "sw"), ("dengue fever", "en")]

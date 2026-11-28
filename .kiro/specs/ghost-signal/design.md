@@ -4,7 +4,7 @@
 Phone --SMS--> Twilio --POST /sms--> app.py --(background)--> answer.handle()
                                                           |-> commands (HELP, WEATHER)
                                                           |-> sources.wikipedia(lo, then en)
-                                                          |-> Claude: answer only from sources, cite [n]
+                                                          |-> Vultr model: answer only from sources, cite [n]
                                                           |-> sms.fit(<= 3 parts) + source link
 Phone <--SMS-- Twilio <--Messages API-- twilio_sms.send_sms()
 Browser simulator --POST /api/ask--> answer.handle()  (same engine)

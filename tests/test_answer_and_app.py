@@ -10,6 +10,12 @@ from ghost_signal.config import Settings
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     """No network and no AI in tests."""
+    import httpx
+    real_post = httpx.post
+    def no_ai_network(url, *a, **kw):
+        assert url != answer.VULTR_URL, "a test called Vultr for real: use fake_ai(monkeypatch)"
+        return real_post(url, *a, **kw)
+    monkeypatch.setattr(httpx, "post", no_ai_network)
     monkeypatch.setattr(answer, "settings", Settings(use_llm=False, max_segments=3))
     monkeypatch.setattr(appmod, "settings", Settings(use_llm=False, twilio_auth_token="", twilio_account_sid=""))
     monkeypatch.setattr(
@@ -104,27 +110,28 @@ def test_twiml_escapes():
     assert "&lt;b&gt;" in twilio_sms.twiml("<b>")
 
 
-class _FakeClaude:
-    """Stands in for anthropic.Anthropic; returns a fixed reply."""
-
+class _FakeAI:
+    """Stands in for the Vultr chat call: one instance per request, returns a fixed reply."""
     reply = "Dengue is a virus spread by mosquitoes. Rest, drink fluids, see a health worker. [1]"
-
     def __init__(self, **kwargs):
-        self.beta = self
-        self.messages = self
-
+        pass
     def create(self, **kwargs):
-        from types import SimpleNamespace as NS
-
-        assert kwargs["fallbacks"] == "default"
-        return NS(stop_reason="end_turn", content=[NS(type="text", text=self.reply)])
-
-
+        return self.reply
+def fake_ai(monkeypatch, cls=_FakeAI):
+    """Send answer._ai to `cls` instead of the network."""
+    import httpx
+    from types import SimpleNamespace as NS
+    def post(url, headers=None, json=None, timeout=None, **kw):
+        assert url == answer.VULTR_URL
+        assert headers["Authorization"].startswith("Bearer ")
+        assert json["model"] and json["messages"][0]["role"] == "system"
+        text = cls().create(**json)
+        return NS(raise_for_status=lambda: None, json=lambda: {"choices": [{"message": {"content": text}}]})
+    monkeypatch.setattr(httpx, "post", post)
 def test_ai_answer_cites_the_source_it_used(monkeypatch):
-    import anthropic
 
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_segments=3))
-    monkeypatch.setattr(anthropic, "Anthropic", _FakeClaude)
+    fake_ai(monkeypatch, _FakeAI)
     r = answer.handle("dengue")
     assert r.kind == "answer"
     assert "[1]" not in r.text
@@ -132,11 +139,10 @@ def test_ai_answer_cites_the_source_it_used(monkeypatch):
 
 
 def test_ai_not_found(monkeypatch):
-    import anthropic
 
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    monkeypatch.setattr(_FakeClaude, "reply", "NOT_FOUND")
-    monkeypatch.setattr(anthropic, "Anthropic", _FakeClaude)
+    monkeypatch.setattr(_FakeAI, "reply", "NOT_FOUND")
+    fake_ai(monkeypatch, _FakeAI)
     assert answer.handle("dengue").kind == "not_found"
 
 
@@ -176,7 +182,6 @@ def test_rate_command(monkeypatch):
 
 
 def test_lao_question_translated_for_english_search(monkeypatch):
-    import anthropic
 
     seen = []
     real = sources.wikipedia
@@ -187,7 +192,7 @@ def test_lao_question_translated_for_english_search(monkeypatch):
 
     monkeypatch.setattr(sources, "wikipedia", wiki)
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    monkeypatch.setattr(_FakeClaude, "reply", "dengue fever")
-    monkeypatch.setattr(anthropic, "Anthropic", _FakeClaude)
+    monkeypatch.setattr(_FakeAI, "reply", "dengue fever")
+    fake_ai(monkeypatch, _FakeAI)
     answer.handle("ໄຂ້ເລືອດອອກ")
     assert ("dengue fever", "en") in seen
