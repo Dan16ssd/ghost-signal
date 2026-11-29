@@ -6,7 +6,8 @@
 - `ghost_signal/countries.py` calling code -> country, language, currency, time zone; number masking
 - `ghost_signal/lang.py`      language detection (scripts, common words, country hint) + fixed messages
 - `ghost_signal/reminders.py` REMIND time parsing (English rules, AI for other languages)
-- `ghost_signal/store.py`     SQLite: opt-outs, rate limits, seen webhooks, AI budget, reminders
+- `ghost_signal/store.py`     SQLite: opt-outs, rate limits, seen webhooks, AI budget, reminders,
+                              clinic patients (next visit) and patient reports
 - `ghost_signal/sources.py`   Wikipedia, Open-Meteo, ExchangeRate-API clients
 - `ghost_signal/sms.py`       GSM-7 / UCS-2 length rules and `fit()`
 - `ghost_signal/twilio_sms.py` signature check, TwiML, send SMS

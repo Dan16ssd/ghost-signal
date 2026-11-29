@@ -26,8 +26,12 @@ You audit Ghost Signal's SMS gateway before every deploy. A mistake here costs r
 3. **Each message is answered once**: a repeated MessageSid gets an empty reply.
 4. **Costs are capped**: per number per hour (GHOST_MAX_PER_HOUR) and per day for all AI calls
    together (GHOST_MAX_AI_PER_DAY); above the AI cap, answers fall back to plain extracts.
-5. **Privacy**: message texts are never stored or logged (reminder text only, because the person
-   asked for it); phone numbers in logs are masked with `countries.mask`.
+5. **Privacy**: message texts are never stored or logged. The only texts kept are a reminder the
+   person asked for and a `REPORT` they sent to their own clinic (`patient_reports`; never logged,
+   never sent to an AI model, deleted with the patient). Phone numbers in logs are masked with
+   `countries.mask`.
+5b. **No medical advice**: care replies (`care_*` messages) are fixed texts. They never diagnose,
+   name a medicine, change a dose or promise a clinician response time.
 6. **The phone always gets something**: every failure path returns a short apology.
 
 ## How to report

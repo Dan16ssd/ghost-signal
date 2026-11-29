@@ -4,8 +4,10 @@ Ghost Signal brings a "dead" technology back to life: old button phones, SMS and
 phone calls, with an AI behind them. Pitch: "Grandma's old phone just got an AI."
 
 Hero feature: daily medicine calls in the person's language (press 1; family SMS after two
-missed calls). Second: ask anything by SMS (health, weather, money) with sources. Third:
-SMS reminders. Everything works in many languages, not only one.
+missed calls). Second: the care bridge. A clinic keeps one record per patient (medicines and times,
+next visit, what the patient reports). The patient texts NEXT VISIT or REPORT <what changed>; the
+clinician sees it on the dashboard and follows up. Third: ask anything by SMS (health, weather,
+money) with sources. Fourth: SMS reminders. Everything works in many languages, not only one.
 
 ## Who it is for
 - Anyone with a basic (feature) phone, or a smartphone but no mobile data.
@@ -23,7 +25,11 @@ SMS reminders. Everything works in many languages, not only one.
 - Answer only from sources; say "not found" rather than guess.
 - Health and safety answers always advise seeing a health worker.
 - The phone must always get a reply, even when a source or the AI fails.
-- Never store message contents; phone numbers are only kept in memory for the hourly limit.
+- Never store message contents, except a patient's REPORT to their own clinic (kept word for word,
+  never logged, never sent to an AI model). Phone numbers are only kept in memory for the hourly limit,
+  and in the clinic's patient records.
+- Ghost Signal is a bridge, not a doctor. It never diagnoses, names a medicine, changes a dose or promises
+  a clinician will answer. It tells the patient the clinic has the note and to seek emergency care if urgent.
 
 ## Hackathon
 Kiroween 2026, category Resurrection. Judged on impact, Kiro use, design, idea, presentation.

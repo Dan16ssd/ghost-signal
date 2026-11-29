@@ -256,3 +256,10 @@ def test_dashboard_page_has_the_follow_up_controls(client):
     for needle in ('id="visit"', 'type="datetime-local"', "Every 8 hours", "data-review", "Needs follow-up",
                    "/api/provider/schedule", "does not diagnose, advise or change medicine"):
         assert needle in html, needle
+
+def test_clinic_welcome_sms_names_the_new_commands_and_fits_three_parts():
+    from ghost_signal import sms
+    for code in ("en", "ar", "lo"):
+        welcome = lang.MESSAGES[code]["plan_welcome"]
+        assert "NEXT VISIT" in welcome and "REPORT" in welcome, code
+        assert sms.segments(welcome) <= 3, code

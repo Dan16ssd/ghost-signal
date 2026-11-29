@@ -1,7 +1,8 @@
 """Small SQLite store: opt-outs, rate limits, duplicate messages, daily AI budget, reminders.
 
 One file (GHOST_DB, default ghost_signal.db) so state survives a restart.
-Message texts are never stored, except the words of a reminder the person asked us to keep.
+Message texts are never stored, except the words of a reminder the person asked us to keep and a
+REPORT a patient sent to their own clinic (patient_reports; never logged).
 """
 
 from __future__ import annotations

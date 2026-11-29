@@ -27,7 +27,7 @@ opt-out handling, and Twilio may deliver the same webhook twice.
 3. THE SYSTEM SHALL keep limits, opt-outs and seen MessageSids across restarts.
 
 ## Requirement 4: Privacy
-1. THE SYSTEM SHALL NOT store or log message texts, except the words of a reminder the Sender asked to keep.
+1. THE SYSTEM SHALL NOT store or log message texts, except the words of a reminder the Sender asked to keep and a `REPORT` the Sender deliberately sent to their own clinic (see the patient-follow-up spec). Reports are never logged.
 2. THE SYSTEM SHALL mask phone numbers in logs.
 
 ## Requirement 5: Operations

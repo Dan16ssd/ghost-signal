@@ -55,6 +55,14 @@ An honest log of how Ghost Signal was built, for the judges and for us.
   and fixed messages for every language once, as reviewed data files; the app reads them for free.
 - Lao medicine names: a Lao -> Thai letter table so the Thai voice can say them without AI.
 
+### Nov 29 - the care bridge (spec `patient-follow-up`)
+- Idea from the hospital: older patients miss doses and the clinic hears about new problems late. A reminder alone does not tell the clinic what changed.
+- Wrote the spec first (requirements, design, tasks), then built it: a patient record with a next visit, `NEXT VISIT` and `REPORT <words>` by SMS, a Follow-up section on the dashboard, and schedules every 6, 8 or 12 hours from the patient's own first time.
+- Safety choice: the reply to a report is a fixed message and no AI model sees the report. Ghost Signal passes the patient's words on; it never advises.
+- Reviewing the first draft against the spec found two bugs before any test ran: a `REPORT` that mentioned "next visit" would have returned a date instead of being saved, and `CARE ...` would have swallowed ordinary health questions from people with no clinic record. Both are fixed and have tests.
+- The privacy rule "never store message text" was in five places (steering, two specs, the `gateway-auditor` agent, the store docstring). Updated all of them for the one deliberate exception, so the auditor does not flag it.
+- Added the `presentation` steering file, which tells Kiro to read `presentation.md` before any demo or video work.
+- Lao and Arabic care messages were written by the agent and still need a native speaker.
 ### Next, inside Kiro
 - [ ] Run the `language-reviewer` agent on Lao and Arabic; Danny (Lao) and a Filipino speaker (Tagalog) confirm wording.
 - [ ] Run `gateway-auditor` before the first deploy.

@@ -30,10 +30,20 @@ Ghost Signal is a communication and record tool. It is never a doctor, diagnosis
 2. WHEN no next visit is scheduled, THE SYSTEM SHALL say that the clinic has no visit recorded and invite the patient to contact the clinic.
 3. WHEN a patient texts `REPORT <message>` or `CARE <message>`, THE SYSTEM SHALL save the patient’s words as a new patient report and return a short acknowledgement.
 4. THE acknowledgement SHALL say that the note was sent to the clinic, that Ghost Signal cannot diagnose or change medication, and that urgent or severe symptoms need emergency care.
-5. WHEN an unrecognised patient texts a care command, THE SYSTEM SHALL not store the message and SHALL say that no clinic plan was found.
-6. THE system SHALL route care replies through its existing language message path, so the reply is localized when a written or AI-translated fixed message is available.
+5. WHEN a phone without a clinic record texts `REPORT <words>`, THE SYSTEM SHALL not store the message and SHALL say that no clinic plan was found. WHEN such a phone texts anything else that only looks like a care message (`CARE of a newborn`, `when is the next visit`), THE SYSTEM SHALL treat it as an ordinary question.
+6. WHEN a message starts with `REPORT` or `CARE`, THE SYSTEM SHALL treat all of it as the patient's report, even if the words include `next visit`. `CARE NEXT`, `CARE VISIT` and `CARE HELP` are commands, not reports.
+7. THE SYSTEM SHALL route care replies through its existing language message path, so the reply is localized when a written or AI-translated fixed message is available.
+8. WHEN a visit time has passed, THE SYSTEM SHALL answer that the clinic has no next visit recorded.
 
-## Requirement 3: Clinician follow-up
+## Requirement 3: Schedules that fit the patient
+
+**User Story:** As a clinician, I want to choose a schedule that fits the patient's day, so that a medicine taken three times a day, or every 8 hours, is reminded at times the patient can keep.
+
+1. THE dashboard SHALL let the clinician choose, per medicine, 1 to 4 times a day or every 6, 8 or 12 hours.
+2. WHEN an interval is chosen, THE SYSTEM SHALL fill the exact daily times from the first time the clinician typed (default 08:00) and keep them editable.
+3. THE SYSTEM SHALL refuse intervals that need more than 4 reminders a day.
+
+## Requirement 4: Clinician follow-up
 
 **User Story:** As a clinician, I want to see and review new patient reports, so I can decide whom to contact next.
 
@@ -42,7 +52,7 @@ Ghost Signal is a communication and record tool. It is never a doctor, diagnosis
 3. THE dashboard SHALL let a clinician mark a report as reviewed. It SHALL not delete or rewrite the patient’s words.
 4. THE dashboard API SHALL apply the same provider-key or per-browser demo scope as all other patient endpoints.
 
-## Requirement 4: Clinical and privacy safety
+## Requirement 5: Clinical and privacy safety
 
 1. THE SYSTEM SHALL never diagnose, assess severity, prescribe, recommend a drug, change a dose, or promise a clinician response time.
 2. THE SYSTEM SHALL preserve the report as the patient’s original message, not an AI-generated clinical conclusion.

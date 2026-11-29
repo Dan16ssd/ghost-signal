@@ -14,7 +14,11 @@ fileMatchPattern: "ghost_signal/**/*.py"
 - Answer each Twilio MessageSid once. Twilio may call the webhook again.
 - Every path returns something to the phone (a short apology on failure), except for
   opted-out numbers and duplicate webhooks, which get an empty reply.
-- Never log or store message texts; mask phone numbers in logs (`countries.mask`).
+- Never log or store message texts; mask phone numbers in logs (`countries.mask`). The one kept text is a
+  `REPORT` / `CARE <words>` a patient sends to their own clinic: stored word for word in
+  `patient_reports`, never logged, never sent to an AI model.
+- Care replies (`care_*` messages) are fixed texts. Never diagnose, name a medicine, change a dose or
+  promise that a clinician will answer. Always say urgent or severe symptoms need emergency care.
 - Health and safety answers say "see a health worker" in the reply language.
 - Voice calls go only to the number that set up the medicine, never to anyone else.
   Family contacts only get SMS, and only after they reply YES.

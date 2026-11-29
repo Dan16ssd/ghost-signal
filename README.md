@@ -1,6 +1,6 @@
 # 👻 Ghost Signal
 
-> **Grandma's old button phone just got an AI. Daily medicine calls in her own language, family alerts if she misses a dose, and sourced SMS answers — no smartphone, no app, no data plan.**
+> **Grandma's old button phone just got an AI. Daily medicine calls in her own language, a text line to her clinic, family alerts if she misses a dose, and sourced SMS answers — no smartphone, no app, no data plan.**
 
 [![Tests](https://github.com/Dan16ssd/ghost-signal/actions/workflows/tests.yml/badge.svg)](https://github.com/Dan16ssd/ghost-signal/actions/workflows/tests.yml)
 [![Kiroween 2026](https://img.shields.io/badge/Kiroween_2026-Resurrection-6D28D9)](https://kiroween.devpost.com/)
@@ -9,7 +9,7 @@
 ![Twilio](https://img.shields.io/badge/Twilio-SMS_%2B_Voice-F22F46)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
-**Ghost Signal** resurrects the basic button phone — plain SMS and ordinary voice calls — as an AI medication and daily-life companion for older adults living alone, built for **Kiroween 2026** (**Resurrection** category). It works on **any GSM phone** (no smartphone, app install, or mobile data plan) and includes an **in-browser old-phone simulator** on the web. It understands **50+ languages** (17 with spoken phone voices) across **93 countries**, inferring local time zone, currency, and language hints directly from the caller's phone number.
+**Ghost Signal** resurrects the basic button phone — plain SMS and ordinary voice calls — as an AI medication and daily-life companion for older adults living alone, built for **Kiroween 2026** (**Resurrection** category). It works on **any GSM phone** (no smartphone, app install, or mobile data plan) and includes an **in-browser old-phone simulator** on the web. It understands **50+ languages** (17 with spoken phone voices) across **93 countries**, inferring local time zone, currency, and language hints directly from the caller's phone number. A clinic keeps one record per patient (medicines and times, next visit, and anything new the patient reports) and reads it on a care dashboard. Ghost Signal never gives medical advice: it passes the patient's own words to the clinic.
 
 ### Try it in 60 seconds (no phone or Twilio account needed)
 
@@ -38,13 +38,15 @@ Open `http://127.0.0.1:8000` and try any command below — or text `HELP` once c
 | `REMIND in 2 hours call mum` / `REMIND LIST` / `REMIND DEL 1` | Schedule, list, or delete reminders |
 | `STOP` / `START` | Immediate opt-out (cancels reminders & medicine calls) / opt back in |
 | `MEDS SMS` / `MEDS CALL` | Patient chooses texts or phone calls for their reminders (unless the clinic locked it) |
+| `NEXT VISIT` | Clinic patients: replies with the next clinic visit the clinic entered (local date and time) |
+| `REPORT my feet are swollen` (or `CARE <words>`) | Saves the patient's own words in their record for the clinic and replies with a fixed note: sent to the clinic, no diagnosis or medicine changes, seek emergency care if urgent. No AI model reads it |
 | `HELP` | Short command guide fitting in 2 SMS parts |
 
-**Clinic dashboard:** open `http://127.0.0.1:8000/dashboard`. Create a plan for a patient (drugs, dose, times per day, call or SMS), or paste a prescription and let AI fill the rows for review. Then press **Send test now** and watch the simulator phone ring with the patient's name. Without `GHOST_PROVIDER_KEY` it runs in safe demo mode, where only the simulator phone can be a patient.
+**Clinic dashboard:** open `http://127.0.0.1:8000/dashboard`. Create a plan for a patient (drugs, dose, times per day or every 6, 8 or 12 hours from the patient's first time, call or SMS, and an optional next clinic visit), or paste a prescription and let AI fill the rows for review. Then press **Send test now** and watch the simulator phone ring with the patient's name. Without `GHOST_PROVIDER_KEY` it runs in safe demo mode, where only the simulator phone can be a patient. In that mode, text `NEXT VISIT` or `REPORT ...` on the simulator phone: the report appears under **Follow-up** in the patient's record, marked *Needs follow-up* until a clinician marks it reviewed.
 
 ## The problem
 
-In hospital wards, one of the most common preventable reasons older patients deteriorate is simple: they live alone, forget regular doses of blood-pressure, diabetes, or heart medication, and no one notices until complications bring them back to the clinic. Most still rely on basic button phones — big keys, multi-day battery, nothing to update — while modern health apps, chatbots, and voice assistants require smartphones and mobile data. Their children often live in another city or abroad with no simple way to know a daily dose was missed.
+In hospital wards, one of the most common preventable reasons older patients deteriorate is simple: they live alone, forget regular doses of blood-pressure, diabetes, or heart medication, and no one notices until complications bring them back to the clinic. Most still rely on basic button phones — big keys, multi-day battery, nothing to update — while modern health apps, chatbots, and voice assistants require smartphones and mobile data. Their children often live in another city or abroad with no simple way to know a daily dose was missed. The clinic learns about new problems late too: a patient with a basic phone has no easy way to tell it what changed or to ask when the next visit is.
 
 Ghost Signal meets them on the device already in their pocket. A basic phone can already do the two things that matter most: **ring** and **receive a text**.
 
@@ -55,8 +57,9 @@ Ghost Signal meets them on the device already in their pocket. A basic phone can
 3. **Answers health and daily questions by plain SMS:** Users can ask about symptoms, medications, weather (`WEATHER`), or currency rates (`RATE`) in 50+ languages. Every reply is grounded strictly in trusted public sources, fits in at most 3 SMS segments, and appends *"see a health worker"* for health topics.
 4. **Picks the call language automatically:** the language the person writes in wins (`ຢາ 8am ...` = Lao, `pastilla` = Spanish); if the text shows none (`MEDS 8am losartan`), the phone's country decides (+856 Laos = Lao, +91 India = Hindi); `MEDS LANG <code>` overrides it.
 5. **Sends local-time SMS reminders (`REMIND`):** Schedules one-off reminders using the time zone inferred from the sender's country calling code.
-6. **Lets a clinic set the plan (`/dashboard`):** a nurse or doctor enters each patient's drugs, doses and times per day and picks call or SMS (and can lock that choice). Calls and texts greet the patient by first name. The dashboard shows 30-day adherence, the next dose and an AI care summary that never suggests changing a dose. AI can read a pasted prescription into plan rows; common English wording also works without AI.
-7. **Simulates the full old-phone experience in the browser:** The web simulator at `/` lets judges test multi-tap keypad entry, country switching, RTL Arabic, ringing medicine calls spoken aloud, and family-alert previews without needing a SIM card.
+6. **Lets a clinic set the plan (`/dashboard`):** a nurse or doctor enters each patient's drugs, doses and times (per day, or every 6, 8 or 12 hours from the patient's own first time), the next clinic visit, and picks call or SMS (and can lock that choice). Calls and texts greet the patient by first name. The dashboard shows 30-day adherence, the next dose and an AI care summary that never suggests changing a dose. AI can read a pasted prescription into plan rows; common English wording also works without AI.
+7. **Connects the patient to the clinic (`NEXT VISIT`, `REPORT`):** the patient asks when the next visit is, or sends what has changed in their own words. Ghost Signal keeps the words in the patient's record, shows them to the clinician under *Follow-up*, and tells the patient the clinic has the note. It does not diagnose, name a medicine or change a dose; the clinician reads the report and follows up.
+8. **Simulates the full old-phone experience in the browser:** The web simulator at `/` lets judges test multi-tap keypad entry, country switching, RTL Arabic, ringing medicine calls spoken aloud, and family-alert previews without needing a SIM card.
 
 ## How it works
 
@@ -73,6 +76,8 @@ flowchart LR
     M -- "Daily dose due" --> V["Twilio Voice Call<br/>(17 voices; press 1)"]
     V --> P
     M -- "2 missed calls" --> FAM["SMS Alert to<br/>Consenting Family"]
+    A -- "NEXT VISIT / REPORT" --> R["Patient record<br/>(SQLite)"]
+    R --> D["Clinic dashboard<br/>(Follow-up)"]
 ```
 
 | Task | Where it runs | Why |
@@ -80,9 +85,10 @@ flowchart LR
 | Country, time zone & currency detection | `ghost_signal/countries.py` | Sender's calling code (`+856`, `+63`, `+91`, `+254`, ...) sets local time zone, currency, and language tie-breakers automatically |
 | Language detection & fixed replies | `ghost_signal/lang.py` | Detects script (Lao, Arabic, Devanagari, Cyrillic, Han, ...) or Latin-script words; hand-written replies in English, Lao, and Arabic; other languages load from translation files written once in Kiro (`ghost_signal/data/`), else English. Single-word commands (`YES`, `HELP`, `1`) reply in the country's language |
 | Daily medicine calls & escalation | `ghost_signal/meds.py` + `app.py` | Schedules local-time doses in SQLite, calls via Twilio `<Say>` (17 voices; Lao speakers hear Thai, which most Lao understand; unvoiced languages fall back to SMS), retries after 10 min, alerts consenting family after 2 missed calls |
+| Next visit & patient reports | `ghost_signal/answer.py` (`_care`) + `store.py` + `/api/provider/*` in `app.py` | `NEXT VISIT` reads the visit the clinic set; `REPORT` stores the patient's words word for word in `patient_reports`. The reply is a fixed, translated note, so no model reads a report and no advice can be generated. The clinic marks reports reviewed on the dashboard |
 | Sourced Q&A, weather & exchange rates | `ghost_signal/sources.py` + `answer.py` | Searches local-language Wikipedia first (falling back to English Wikipedia while replying in the user's language), Open-Meteo, and ExchangeRate-API; refuses to guess if sources don't answer |
 | SMS segment & encoding enforcement | `ghost_signal/sms.py` | Enforces `<= 3` SMS parts across GSM-7 (153 chars/part) and UCS-2 (67 chars/part for Lao/Arabic/etc.), verified by property-based tests |
-| Opt-out, dedupe & cost guards | `ghost_signal/store.py` | `STOP` always wins and cancels reminders/calls; deduplicates Twilio `MessageSid` retries; caps at 20 questions/hour per sender and daily AI/call budgets; masks phone numbers in logs and never stores message text |
+| Opt-out, dedupe & cost guards | `ghost_signal/store.py` | `STOP` always wins and cancels reminders/calls; deduplicates Twilio `MessageSid` retries; caps at 20 questions/hour per sender and daily AI/call budgets; masks phone numbers in logs and never stores message text (the one exception is a patient's `REPORT` to their own clinic, kept word for word and never logged) |
 
 ## How we used Kiro
 
@@ -90,8 +96,8 @@ Ghost Signal's requirements, design and rules live in Kiro specs and steering. N
 
 | Kiro feature | Where | What it does |
 |---|---|---|
-| **Specs (8)** | `.kiro/specs/` | `ghost-signal`, `sms-gateway`, `reminders`, `medication-calls`, `phone-simulator`, `mcp-server`, `offline-languages`, `provider-plans` — EARS requirements, design, and task checklists |
-| **Steering (7)** | `.kiro/steering/` | Always-on `product`, `tech`, `structure`, `hackathon` plus file-scoped `sms-rules`, `languages`, and `design` steering docs |
+| **Specs (9)** | `.kiro/specs/` | `ghost-signal`, `sms-gateway`, `reminders`, `medication-calls`, `phone-simulator`, `mcp-server`, `offline-languages`, `provider-plans`, `patient-follow-up` — EARS requirements, design, and task checklists |
+| **Steering (8)** | `.kiro/steering/` | Always-on `product`, `tech`, `structure`, `hackathon`, `presentation` (tells Kiro to read `presentation.md` before any demo or video work) plus file-scoped `sms-rules`, `languages`, and `design` steering docs |
 | **Hooks (5)** | `.kiro/hooks/` | `tests-on-save`, `secret-and-number-scan`, `help-and-readme-sync`, `language-review` for Lao/Arabic fixed messages, and `auto-push` |
 | **Custom agents (2)** | `.kiro/agents/` | `language-reviewer` (checks Lao/Arabic phrasing and SMS length) and `gateway-auditor` (audits `STOP`, signatures, dedupe, cost caps, privacy) |
 | **MCP server** | `.kiro/settings/mcp.json` | Ghost Signal exposes itself as a 5-tool MCP server (`ask`, `check_sms`, `detect_language`, `wikipedia_search`, `fixed_messages`) so Kiro tests real multilingual SMS replies without a phone |
@@ -103,6 +109,8 @@ Read the full build log in [`docs/kiro-journal.md`](docs/kiro-journal.md).
 
 - **Daily medicine reminder calls** in 17 spoken languages (hand-written call scripts in English, Arabic, Spanish, French, Portuguese, Hindi, Tagalog, and Thai; the other voiced languages are being written once in Kiro by the `offline-languages` spec; SMS fallback for unvoiced languages)
 - **Runs with no paid AI key:** medicine calls, reminders, weather, rates and STOP/START need no AI; with no `VULTR_API_KEY`, answers use plain source extracts
+- **Care bridge for clinics:** one record per patient with medicines, times, next visit and patient reports. `NEXT VISIT` and `REPORT <what changed>` work on any phone; the clinician sees each report and marks it reviewed. No advice is ever generated and no AI model reads a report
+- **Schedules that fit the patient:** times per day, or every 6, 8 or 12 hours from the patient's first time, always reviewable as exact times by the clinic
 - **Two-strike family escalation** with explicit `YES` opt-in so caregivers only get alerted when two calls go unanswered
 - **Zero-guesswork SMS answers** sourced strictly from Wikipedia, Open-Meteo, and ExchangeRate-API with source links and health-worker reminders
 - **50+ languages and 93 countries** detected automatically from message text and phone calling code
@@ -122,12 +130,14 @@ ghost-signal/
 │   ├── countries.py      93 country calling codes -> time zone, currency, language hint
 │   ├── lang.py           50+ language detection and fixed messages
 │   ├── sources.py        Wikipedia, Open-Meteo weather, ExchangeRate-API clients
-│   ├── store.py          SQLite state (opt-outs, dedupe, rate limits, reminders, doses)
+│   ├── store.py          SQLite state (opt-outs, dedupe, rate limits, reminders, doses, patient records and reports)
+│   ├── provider.py       Clinic plans: prescription reader, every-N-hours schedules, adherence, next-visit parsing
 │   ├── twilio_sms.py     Twilio SMS, Voice calls, and request signature verification
 │   ├── mcp_server.py     FastMCP server (5 tools for Kiro / MCP clients)
 │   ├── data/             Translations written once in Kiro (call scripts, messages), loaded at startup
-│   └── static/index.html Interactive old-phone simulator (multi-tap keypad + browser speech)
-├── .kiro/                Specs (7), steering (6), hooks (4), custom agents (2), MCP config
+│   └── static/           index.html old-phone simulator; dashboard.html clinic care console (/dashboard)
+├── .kiro/                Specs (9), steering (8), hooks (5), custom agents (2), MCP config
+├── presentation.md       Story, demo order and safety wording for the demo video
 ├── tests/                Unit + Hypothesis property-based tests (no network required)
 ├── docs/kiro-journal.md  Honest Kiro build journal
 ├── Dockerfile            Container build for production
@@ -177,9 +187,11 @@ What we learned on Twilio's newer free "Limited trial":
 - Twilio has no Lao text-to-speech voice, so Lao speakers hear Thai (mutually intelligible for most Lao speakers); languages outside the 17 supported voices receive an SMS medicine reminder instead of a phone call.
 - State is stored in a single SQLite file (`GHOST_DB`), which fits a single-instance deployment with a mounted disk rather than multi-replica horizontal scaling.
 - Health answers currently pull from Wikipedia rather than a dedicated clinical reference; every health answer appends *"see a health worker"* and is informational only, not medical advice.
+- A patient report waits until someone opens the dashboard: there is no alert to the clinician yet, and Ghost Signal does not triage, so a worrying report is not ranked above a routine one. The next visit is typed in by the clinic, not read from a hospital system.
 - Real SMS and voice delivery require a configured Twilio number and public HTTPS URL; without them, the web simulator demonstrates the full workflow locally. On a Twilio trial, only verified numbers can be called or texted, so judges should use the simulator.
 
 **Next:**
+- Notify the clinician (SMS or email) when a new report arrives, and let the clinic send a follow-up question back to the patient through Ghost Signal.
 - Add WHO / vetted public-health sources alongside Wikipedia for health queries.
 - Native speaker review of Lao, Arabic, and Tagalog phrasing with the `language-reviewer` Kiro agent.
 - Add real-device demo video and screenshots of Kiro specs, hooks, and MCP runs.

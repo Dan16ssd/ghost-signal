@@ -26,7 +26,7 @@ Every agent, hook, spec, and steering file we build here is evidence of Kiro use
   hooks/         automation hooks (readme sync, language review, secret scan, tests on save)
   settings/      mcp.json — MCP server config
   specs/         one folder per feature (requirements.md, design.md, tasks.md)
-  steering/      always-on instructions (this file + design, languages, product, sms-rules, structure, tech)
+  steering/      instructions (this file + design, languages, product, sms-rules, structure, tech, presentation)
 ```
 
 ## Secrets

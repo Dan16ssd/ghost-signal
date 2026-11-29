@@ -1,7 +1,8 @@
 # Tech
 
 - Python 3.12, FastAPI, httpx, SQLite (one file, `GHOST_DB`) for opt-outs, limits, duplicate
-  webhooks, the daily AI budget and reminders. Message texts are never stored.
+  webhooks, the daily AI budget, reminders and the clinic's patient records. Message texts are never stored,
+  except a patient's `REPORT` to their own clinic (`patient_reports`).
 - SMS: Twilio. Webhook `POST /sms`; signature checked with `TWILIO_AUTH_TOKEN`.
   When Twilio send credentials exist, reply with empty TwiML and send the answer
   through the Twilio API in a background task (avoids the 15 s webhook limit).
