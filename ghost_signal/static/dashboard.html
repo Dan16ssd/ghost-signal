@@ -150,6 +150,18 @@
     .hero { padding-top: 18px; } .stat { padding: 13px; } .fields { grid-template-columns: 1fr; } .field.full { grid-column: auto; } .med-editor { grid-template-columns: 1fr 1fr; } .med-editor .times { grid-column: 1 / -1; }
     .detail-top { display: block; } .detail-actions { justify-content: start; margin-top: 14px; } .adherence { align-items: start; } .form-actions { align-items: stretch; flex-direction: column; } .dialog { border-radius: 18px; } .auth input { width: 120px; } }
   @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+  /* Follow-up: next visit and patient reports (uses the shared design tokens, so both themes work). */
+  .visit-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .visit-line small { display: block; color: var(--muted); font-size: 12px; } .visit-line b { display: block; font-size: 17px; }
+  .visit-edit { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; } .visit-edit[hidden] { display: none; }
+  .visit-edit input { min-height: 42px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 11px; background: var(--field); color: var(--text); }
+  .reports { display: grid; gap: 10px; margin-top: 14px; }
+  .report { padding: 12px 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-3); }
+  .report.new { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 9%, var(--surface-2)); }
+  .report p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .report-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+  .tag.new { background: color-mix(in srgb, var(--accent-2) 18%, transparent); color: var(--accent-2); }
+  .badge { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 7px; border-radius: 99px; background: var(--accent-2); color: var(--on-accent); font-size: 11px; font-weight: 800; }
 </style>
 </head>
 <body>
