@@ -249,3 +249,10 @@ def test_another_browser_cannot_read_or_review_reports(client):
     assert other.patch(f"/api/provider/patients/{pid}/reports/{rid}").status_code == 404
     assert other.patch(f"/api/provider/patients/{pid}/visit", json={"next_visit": ""}).status_code == 404
     assert store.reports_of(pid)[0].status == "new"
+
+
+def test_dashboard_page_has_the_follow_up_controls(client):
+    html = client.get("/dashboard").text
+    for needle in ('id="visit"', 'type="datetime-local"', "Every 8 hours", "data-review", "Needs follow-up",
+                   "/api/provider/schedule", "does not diagnose, advise or change medicine"):
+        assert needle in html, needle
