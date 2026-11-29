@@ -26,6 +26,7 @@ RATE_WORDS = {"rate", "rates", "palitan", "ອັດຕາ", "سعر", "صرف",
               "विनिमय", "курс", "döviz"}
 REMIND_WORDS = {"remind", "reminder", "paalala", "ipaalala", "ເຕືອນ", "ذكرني", "ذكّرني", "recuérdame", "recordar", "rappel", "rappelle",
                 "lembrar", "lembre", "nikumbushe", "ingatkan", "याद", "напомни"}
+VISIT_WORDS = {"visit", "appointment"}
 # Carrier-standard opt-out / opt-in words (Twilio uses the same ones), plus local ones.
 STOP_WORDS = {"stop", "stopall", "unsubscribe", "end", "quit", "cancel", "ຢຸດ", "توقف", "إيقاف", "الغاء", "إلغاء"}
 START_WORDS = {"start", "unstop", "ເລີ່ມ", "ابدأ", "ابدا"}
@@ -138,7 +139,7 @@ def _ai(system: str, user: str, max_tokens: int = 2000) -> str:
 def _translated(key: str, language: str) -> str:
     """A fixed message in a language we did not hand-write, translated once and cached."""
     english = L.msg(key, "en")
-    if language in L.MESSAGES or not settings.use_llm:
+    if key in L.MESSAGES.get(language, {}) or not settings.use_llm:
         return L.msg(key, language)
     try:
         text = _ai(
@@ -155,7 +156,7 @@ def _translated(key: str, language: str) -> str:
 
 def message(key: str, language: str) -> str:
     """Fixed reply in the sender's language (hand-written, else AI-translated, else English)."""
-    if language in L.MESSAGES or not settings.use_llm:
+    if key in L.MESSAGES.get(language, {}) or not settings.use_llm:
         return L.msg(key, language)
     return _translated(key, language)
 
@@ -367,6 +368,60 @@ def _meds(args: list[str], sender: str, language: str, country: countries.Countr
                  language, "meds")
 
 
+def _care_kind(words: list[str]) -> str | None:
+    """Which clinic follow-up message this is: 'visit', 'report', 'help', or None (not a care message).
+
+    REPORT <words> and CARE <words> send the patient's own words to the clinic.
+    NEXT VISIT / CARE NEXT / 'when is my next appointment' ask for the next visit.
+    """
+    clean = [w.lower().strip(".,!?;:") for w in words]
+    first = clean[0] if clean else ""
+    if first == "report":
+        return "report" if len(clean) > 1 else "help"
+    if first == "care":
+        rest = clean[1:]
+        if not rest or rest[0] in {"help", ""}:
+            return "help"
+        if rest[0] in {"next", "visit", "appointment"} and len(rest) <= 2:
+            return "visit"
+        if rest[0] == "report":
+            return "report" if len(rest) > 1 else "help"
+        return "report"
+    if len(clean) <= 6 and set(clean) & VISIT_WORDS and set(clean) & {"next", "when"}:
+        return "visit"
+    return None
+
+
+def _care_text(words: list[str]) -> str:
+    """The patient's own words without the leading REPORT / CARE / CARE REPORT command."""
+    rest = list(words[1:])
+    if words[0].lower().strip(".,!?;:") == "care" and rest and rest[0].lower().strip(".,!?;:") == "report":
+        rest = rest[1:]
+    return " ".join(rest).strip()
+
+
+def _care(words: list[str], kind: str, sender: str, language: str) -> Reply:
+    """Clinic follow-up by SMS: next visit and patient reports. Never medical advice.
+
+    A report is saved word for word for the clinic. The reply is a fixed message: no AI reads the
+    report, and nothing here diagnoses, names a medicine or changes a dose.
+    """
+    if kind == "help":
+        return Reply(message("care_help", language), language, "care")
+    patient = store.patient_by_number(sender)
+    if patient is None:
+        return Reply(message("care_no_plan", language), language, "care")
+    if kind == "visit":
+        if patient.next_visit is None or patient.next_visit < time.time():
+            return Reply(message("care_no_visit", language), language, "care")
+        plan = store.plan_of(patient.id)
+        tz = plan[0].tz if plan else countries.timezone(countries.from_number(patient.number))
+        local = datetime.fromtimestamp(patient.next_visit, ZoneInfo(tz)).strftime("%Y-%m-%d %H:%M")
+        return Reply(sms.fit(f"{message('care_visit', language)} {local}.", settings.max_segments), language, "care")
+    store.add_patient_report(patient.id, _care_text(words))
+    return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care")
+
+
 def confirm_dose(dose_id: int) -> None:
     """The person pressed or texted 1: this dose is taken; plan the next one."""
     d = store.dose(dose_id)
@@ -420,6 +475,12 @@ def handle(text: str, sender: str | None = None, country: countries.Country | No
 
     if not text or first in HELP_WORDS:
         return Reply(message("help", language), language, "help")
+
+    # Clinic follow-up (next visit, REPORT). People without a clinic record keep the normal search for
+    # ordinary questions such as "care of a newborn"; only REPORT and CARE HELP always get a care reply.
+    care = _care_kind(words)
+    if care is not None and (care == "help" or first == "report" or store.patient_by_number(sender) is not None):
+        return _care(words, care, sender, language)
 
     try:
         if first in MEDS_WORDS:

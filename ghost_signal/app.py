@@ -309,7 +309,21 @@ class NewPatient(BaseModel):
     channel: str = "call"
     locked: bool = False
     family: str = Field(default="", max_length=20)
+    next_visit: str = Field(default="", max_length=25)  # local date and time, e.g. 2026-12-20T10:30
     meds: list[PlanMed] = Field(min_length=1, max_length=provider.MAX_PLAN_MEDS)
+
+
+def _visit(value: str, tz: str) -> float | None:
+    """The clinic's local visit time -> UTC timestamp; a bad value is a 422, not a crash."""
+    try:
+        return provider.parse_visit(value, tz)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _patient_tz(p: store.Patient) -> str:
+    plan = store.plan_of(p.id)
+    return plan[0].tz if plan else countries.timezone(countries.from_number(p.number))
 
 
 def _plan_times(times: list[str]) -> str:
@@ -324,6 +338,7 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
     tz = plan[0].tz if plan else countries.timezone(countries.from_number(p.number))
     stats = provider.adherence(store.history(p.id, time.time() - HISTORY_DAYS * 86400), tz)
     upcoming = [d.due for m in plan if (d := store.next_dose(m.id))]
+    reports = store.reports_of(p.id)
     return {
         "id": p.id,
         "name": p.name,
@@ -339,6 +354,9 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
         "next": min(upcoming) if upcoming else None,
         "family": [{"number": c, "accepted": ok} for c, ok in store.family_status(p.number)] if scope is None else [],
         "adherence": stats,
+        "next_visit": p.next_visit,
+        "reports": [{"id": r.id, "text": r.body, "at": r.created, "status": r.status} for r in reports],
+        "new_reports": sum(1 for r in reports if r.status == "new"),
     }
 
 
@@ -384,8 +402,9 @@ def provider_add(body: NewPatient, request: Request) -> dict:
         raise HTTPException(status_code=422, detail="Language must be a code like en, lo, ar.")
     times = [_plan_times(m.times) for m in body.meds]
     tz = countries.timezone(country)
+    visit = _visit(body.next_visit, tz)
 
-    pid = store.add_patient(body.name.strip(), number, lang)
+    pid = store.add_patient(body.name.strip(), number, lang, visit)
     for m, t in zip(body.meds, times):
         what = f"{m.drug.strip()} {m.dose.strip()}".strip()[:80]
         med_id = store.add_med(number, t, what, answer._spoken_what(what, lang), lang, tz,
@@ -441,6 +460,39 @@ def provider_test(patient_id: int, request: Request) -> dict:
     store.make_due_now(first.id)
     run_doses()
     return {"ok": True, "dose": first.id, "simulator": p.number.startswith("web:")}
+
+
+class Visit(BaseModel):
+    next_visit: str = Field(default="", max_length=25)  # empty clears the visit
+
+
+@app.patch("/api/provider/patients/{patient_id}/visit")
+def provider_visit(patient_id: int, body: Visit, request: Request) -> dict:
+    """Set, change or clear the patient's next clinic visit (the clinic's local time)."""
+    scope = _clinic_scope(request)
+    p = _own_patient(patient_id, scope)
+    store.set_next_visit(patient_id, _visit(body.next_visit, _patient_tz(p)))
+    return _patient_view(store.patient(patient_id), scope)
+
+
+@app.patch("/api/provider/patients/{patient_id}/reports/{report_id}")
+def provider_review_report(patient_id: int, report_id: int, request: Request) -> dict:
+    """The clinician has read a patient's report. The patient's words are kept as they were sent."""
+    scope = _clinic_scope(request)
+    p = _own_patient(patient_id, scope)
+    if not store.review_patient_report(patient_id, report_id):
+        raise HTTPException(status_code=404, detail="No such report.")
+    return _patient_view(p, scope)
+
+
+@app.get("/api/provider/schedule")
+def provider_schedule(hours: int, start: str, request: Request) -> dict:
+    """Daily times for a medicine taken every N hours from a start time, for the plan form."""
+    _clinic_scope(request)
+    try:
+        return {"times": provider.times_every(hours, start)}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class Prescription(BaseModel):

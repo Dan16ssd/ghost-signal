@@ -42,6 +42,39 @@ def valid_time(t: str) -> bool:
     return len(t) == 5
 
 
+def times_every(hours: int, start: str = "08:00") -> list[str]:
+    """Daily times for a medicine taken every `hours` hours from the patient's own start time.
+
+    'Three times a day' fits many routines; some patients take it every 8 hours from when they wake.
+    Only intervals that divide the day into at most 4 calls are allowed (6, 8, 12, 24 hours).
+    """
+    if not valid_time(start):
+        raise ValueError("Start time must look like 08:00.")
+    if not isinstance(hours, int) or hours < 24 // meds.MAX_TIMES or 24 % hours:
+        raise ValueError("Choose every 6, 8, 12 or 24 hours.")
+    first = int(start[:2]) * 60 + int(start[3:])
+    return sorted({f"{(first + k * hours * 60) % 1440 // 60:02d}:{(first + k * hours * 60) % 60:02d}"
+                   for k in range(24 // hours)})
+
+
+def parse_visit(value: str, tz: str) -> float | None:
+    """A dashboard `datetime-local` value -> UTC timestamp in the patient's time zone.
+
+    Empty means no visit. The clinic enters the local appointment time rather than an ambiguous
+    browser time, so an Egyptian patient's visit stays in Cairo time on every dashboard.
+    """
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        local = datetime.fromisoformat(value)
+        if local.tzinfo is not None:
+            raise ValueError("visit must be a local date and time")
+        return local.replace(tzinfo=ZoneInfo(tz)).timestamp()
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Next visit must be a date and time.") from exc
+
+
 # --- Reading a prescription by rules (AI off) ------------------------------------------
 
 _DOSE = re.compile(

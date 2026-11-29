@@ -47,8 +47,15 @@ CREATE TABLE IF NOT EXISTS family (
 );
 CREATE TABLE IF NOT EXISTS patients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL, number TEXT NOT NULL, lang TEXT NOT NULL, created REAL NOT NULL
+    name TEXT NOT NULL, number TEXT NOT NULL, lang TEXT NOT NULL, created REAL NOT NULL,
+    next_visit REAL
 );
+CREATE TABLE IF NOT EXISTS patient_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER NOT NULL, body TEXT NOT NULL, created REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new'
+);
+CREATE INDEX IF NOT EXISTS patient_reports_patient ON patient_reports (patient_id, status, created DESC);
 CREATE TABLE IF NOT EXISTS webmsg (
     id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL, text TEXT NOT NULL, at REAL NOT NULL
 );
@@ -59,6 +66,7 @@ _ADDED_COLUMNS = [
     ("meds", "channel", "TEXT NOT NULL DEFAULT 'call'"),
     ("meds", "locked", "INTEGER NOT NULL DEFAULT 0"),
     ("meds", "patient_id", "INTEGER"),
+    ("patients", "next_visit", "REAL"),
 ]
 
 
@@ -384,28 +392,80 @@ class Patient:
     number: str  # +E.164, or "web:..." for the simulator phone
     lang: str
     created: float
+    next_visit: float | None = None  # UTC timestamp set by the clinic
 
 
-def add_patient(name: str, number: str, lang: str) -> int:
+@dataclass
+class PatientReport:
+    id: int
+    patient_id: int
+    body: str  # deliberately sent with REPORT / CARE, never logged or sent to the AI
+    created: float
+    status: str  # new | reviewed
+
+
+def add_patient(name: str, number: str, lang: str, next_visit: float | None = None) -> int:
     with _lock:
-        cur = _conn().execute("INSERT INTO patients (name, number, lang, created) VALUES (?, ?, ?, ?)",
-                              (name, number, lang, time.time()))
+        cur = _conn().execute(
+            "INSERT INTO patients (name, number, lang, created, next_visit) VALUES (?, ?, ?, ?, ?)",
+            (name, number, lang, time.time(), next_visit),
+        )
         return int(cur.lastrowid)
 
 
 def patients(number: str | None = None) -> list[Patient]:
     """All patients, or only those reached at `number` (demo mode: this browser's simulator phone)."""
+    cols = "id, name, number, lang, created, next_visit"
     if number is None:
-        rows = _run("SELECT id, name, number, lang, created FROM patients ORDER BY name COLLATE NOCASE")
+        rows = _run(f"SELECT {cols} FROM patients ORDER BY name COLLATE NOCASE")
     else:
-        rows = _run("SELECT id, name, number, lang, created FROM patients WHERE number = ? "
-                    "ORDER BY name COLLATE NOCASE", (number,))
-    return [Patient(*r) for r in rows]
+        rows = _run(f"SELECT {cols} FROM patients WHERE number = ? ORDER BY name COLLATE NOCASE", (number,))
+    return [Patient(*row) for row in rows]
 
 
 def patient(patient_id: int) -> Patient | None:
-    rows = _run("SELECT id, name, number, lang, created FROM patients WHERE id = ?", (patient_id,))
+    rows = _run("SELECT id, name, number, lang, created, next_visit FROM patients WHERE id = ?", (patient_id,))
     return Patient(*rows[0]) if rows else None
+
+
+def patient_by_number(number: str) -> Patient | None:
+    """The clinic record for an SMS sender. A number has at most one active record per clinic."""
+    rows = _run("SELECT id, name, number, lang, created, next_visit FROM patients WHERE number = ? "
+                "ORDER BY id DESC LIMIT 1", (number,))
+    return Patient(*rows[0]) if rows else None
+
+
+def set_next_visit(patient_id: int, next_visit: float | None) -> None:
+    _run("UPDATE patients SET next_visit = ? WHERE id = ?", (next_visit, patient_id))
+
+
+def add_patient_report(patient_id: int, body: str) -> int:
+    """Store a deliberate patient report. Callers must not log its contents."""
+    with _lock:
+        cur = _conn().execute(
+            "INSERT INTO patient_reports (patient_id, body, created) VALUES (?, ?, ?)",
+            (patient_id, body[:480], time.time()),
+        )
+        return int(cur.lastrowid)
+
+
+def reports_of(patient_id: int) -> list[PatientReport]:
+    rows = _run(
+        "SELECT id, patient_id, body, created, status FROM patient_reports WHERE patient_id = ? "
+        "ORDER BY CASE status WHEN 'new' THEN 0 ELSE 1 END, created DESC",
+        (patient_id,),
+    )
+    return [PatientReport(*row) for row in rows]
+
+
+def review_patient_report(patient_id: int, report_id: int) -> bool:
+    """Mark one report reviewed only when it belongs to the current patient."""
+    with _lock:
+        cur = _conn().execute(
+            "UPDATE patient_reports SET status = 'reviewed' WHERE id = ? AND patient_id = ?",
+            (report_id, patient_id),
+        )
+        return cur.rowcount == 1
 
 
 def plan_of(patient_id: int) -> list[Med]:
@@ -416,6 +476,7 @@ def plan_of(patient_id: int) -> list[Med]:
 def delete_patient(patient_id: int) -> None:
     for m in plan_of(patient_id):
         stop_med(m.id)
+    _run("DELETE FROM patient_reports WHERE patient_id = ?", (patient_id,))
     _run("DELETE FROM patients WHERE id = ?", (patient_id,))
 
 

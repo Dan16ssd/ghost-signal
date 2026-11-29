@@ -165,6 +165,11 @@ MESSAGES = {
         "meds_channel_call": "Done. Your medicine reminders will come as phone calls. Send MEDS SMS for texts.",
         "meds_locked": "Your clinic chose how you get these reminders. Please ask them to change it.",
         "plan_welcome": "Ghost Signal: your clinic set up medicine reminders for you. Send MEDS LIST to see them. Send STOP to end them.",
+        "care_help": "CARE: text NEXT VISIT to see your clinic visit. REPORT <what changed> sends your words to the clinic.",
+        "care_no_plan": "No clinic plan was found for this phone. Please contact your clinic.",
+        "care_no_visit": "Your clinic has no next visit recorded. Please contact the clinic.",
+        "care_visit": "Your next clinic visit is",
+        "care_report_saved": "Your note was sent to your clinic. Ghost Signal cannot diagnose or change medicine. If this feels urgent or severe, seek emergency care now.",
     },
     "lo": {
         "help": "GHOST SIGNAL: ສົ່ງຄຳຖາມ ຮັບຄຳຕອບສັ້ນໆ. "
@@ -201,6 +206,11 @@ MESSAGES = {
         "meds_channel_call": "ແລ້ວ. ຈະໂທເຕືອນກິນຢາ. ສົ່ງ MEDS SMS ເພື່ອຮັບ SMS.",
         "meds_locked": "ທ່ານໝໍເປັນຜູ້ເລືອກວິທີເຕືອນ. ກະລຸນາຖາມທ່ານໝໍເພື່ອປ່ຽນ.",
         "plan_welcome": "Ghost Signal: ທ່ານໝໍໄດ້ຕັ້ງເຕືອນກິນຢາໃຫ້ທ່ານ. ສົ່ງ MEDS LIST ເພື່ອເບິ່ງ. ສົ່ງ STOP ເພື່ອຢຸດ.",
+        "care_help": "CARE: ສົ່ງ NEXT VISIT ເພື່ອເບິ່ງວັນນັດຄລີນິກ. ສົ່ງ REPORT <ສິ່ງທີ່ປ່ຽນແປງ> ເພື່ອສົ່ງຂໍ້ຄວາມຫາຄລີນິກ.",
+        "care_no_plan": "ບໍ່ພົບແຜນຄລີນິກສຳລັບເບີນີ້. ກະລຸນາຕິດຕໍ່ຄລີນິກຂອງທ່ານ.",
+        "care_no_visit": "ຄລີນິກຍັງບໍ່ມີວັນນັດຄັ້ງຕໍ່ໄປ. ກະລຸນາຕິດຕໍ່ຄລີນິກ.",
+        "care_visit": "ວັນນັດຄັ້ງຕໍ່ໄປຂອງທ່ານແມ່ນ",
+        "care_report_saved": "ສົ່ງຂໍ້ຄວາມຂອງທ່ານຫາຄລີນິກແລ້ວ. Ghost Signal ບໍ່ສາມາດບອກພະຍາດ ຫຼື ປ່ຽນຢາ. ຖ້າອາການດ່ວນ ຫຼື ຮຸນແຮງ, ກະລຸນາໄປຫາການຮັກສາສຸກເສີນທັນທີ.",
     },
     "ar": {
         "help": "GHOST SIGNAL: أرسل سؤالك لتصلك إجابة قصيرة. "
@@ -237,6 +247,11 @@ MESSAGES = {
         "meds_channel_call": "تم. ستصلك تذكيرات الدواء بمكالمة هاتفية. أرسل MEDS SMS للرسائل.",
         "meds_locked": "اختارت عيادتك طريقة التذكير. اطلب منها تغييرها.",
         "plan_welcome": "Ghost Signal: قامت عيادتك بضبط تذكيرات الدواء لك. أرسل MEDS LIST لرؤيتها. أرسل STOP لإيقافها.",
+        "care_help": "CARE: أرسل NEXT VISIT لمعرفة موعد العيادة. أرسل REPORT <ما تغير> لإرسال كلماتك إلى العيادة.",
+        "care_no_plan": "لم يتم العثور على خطة عيادة لهذا الهاتف. يرجى التواصل مع عيادتك.",
+        "care_no_visit": "ليس لدى عيادتك موعد قادم مسجل. يرجى التواصل مع العيادة.",
+        "care_visit": "موعدك القادم في العيادة هو",
+        "care_report_saved": "تم إرسال ملاحظتك إلى عيادتك. لا يستطيع Ghost Signal التشخيص أو تغيير الدواء. إذا كانت الحالة عاجلة أو شديدة، اطلب رعاية طارئة الآن.",
     },
 }
 
