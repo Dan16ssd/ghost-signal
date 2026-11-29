@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#06100d">
+<meta name="theme-color" id="themeColor" content="#06100d">
 <title>Ghost Signal · Grandma's old phone just got an AI</title>
+<script>
+  try { var q = new URLSearchParams(location.search).get('theme'); document.documentElement.dataset.theme = (q === 'light' || q === 'dark') ? q : (localStorage.getItem('ghost-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')); } catch (e) { /* keep dark */ }
+</script>
 <style>
   :root {
     color-scheme: dark;
@@ -122,13 +125,20 @@
   @media (max-width: 520px) { .shell { padding: 0 14px 30px; } .brand small { display: none; } .facts { grid-template-columns: 1fr 1fr 1fr; }
     .fact b { font-size: 17px; } .navbtn { padding: 8px 10px; } }
   @media (prefers-reduced-motion: reduce) { .blink, .ghost.on, .shake { animation: none; } .examples button { transition: none; } .examples button:hover { transform: none; } }
+  .theme-toggle{width:44px;justify-content:center;padding:0}.theme-toggle .sun{display:none}.theme-toggle .moon{display:block}.theme-toggle .ico{width:19px;height:19px}
+  [data-theme="light"]{color-scheme:light;--night:#f5f8f6;--surface:#fff;--line:#d9e5df;--text:#17251f;--muted:#61736a;--ghost:#74be42;--mint:#008a61;--body:#303840;--body-edge:#141a20;--key:#434c57;--key-ink:#f4f7f8;--lcd:#b8d580;--lcd-dark:#98bb62;--lcd-ink:#1b2610;--glow:#4f9631}
+  [data-theme="light"] body{background:radial-gradient(circle at 10% -10%,rgba(89,181,123,.18),transparent 34rem),radial-gradient(circle at 95% 20%,rgba(255,194,107,.16),transparent 30rem),var(--night)}
+  [data-theme="light"] .topbar,[data-theme="light"] footer{border-color:var(--line)}[data-theme="light"] .navbtn{background:#fff;border-color:var(--line)}[data-theme="light"] .navbtn:hover{background:#f4faf6;border-color:#9dcbb0}[data-theme="light"] .navbtn.primary{background:var(--ghost);border-color:var(--ghost);color:#17320e}[data-theme="light"] .fact{background:rgba(255,255,255,.84);border-color:var(--line);box-shadow:0 10px 30px rgba(24,54,41,.04)}[data-theme="light"] .from select,[data-theme="light"] .realcall input{background:#fff;color:var(--text);border-color:var(--line)}[data-theme="light"] .examples button{background:#fff;color:var(--text);border-color:var(--line)}[data-theme="light"] .examples button:hover{background:#f0f8f3;border-color:var(--mint)}[data-theme="light"] .examples.hero button{background:#eff8e9;border-color:#a7d58b}[data-theme="light"] .realcall{background:rgba(255,255,255,.5);border-color:#c9ddd2}
+  [data-theme="light"] .theme-toggle .sun{display:block}[data-theme="light"] .theme-toggle .moon{display:none}
+  @media (max-width:520px){.dashboard-label{display:none}}
 </style>
 </head>
 <body>
 <div class="shell">
   <header class="topbar">
     <a class="brand" href="/"><span class="mark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2a8 8 0 0 0-8 8v11l2.7-1.8L9.3 21l2.7-1.8 2.7 1.8 2.6-1.8L20 21V10a8 8 0 0 0-8-8z"/><path d="M9 10h.01M15 10h.01"/></svg></span><span>Ghost Signal<small>SMS + calls, any phone</small></span></a>
-    <a class="navbtn primary" href="/dashboard">Clinic dashboard <svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>
+    <button class="navbtn theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" aria-pressed="false" title="Switch to light mode"><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+    <a class="navbtn primary" href="/dashboard" aria-label="Open clinic dashboard"><span class="dashboard-label">Clinic dashboard</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>
   </header>
 
   <div class="stage">
@@ -235,6 +245,19 @@
 <svg class="ico ghost" viewBox="0 0 24 24" aria-hidden="true" focusable="false" id="ghost"><path d="M12 2a8 8 0 0 0-8 8v11l2.7-1.8L9.3 21l2.7-1.8 2.7 1.8 2.6-1.8L20 21V10a8 8 0 0 0-8-8z"/><path d="M9 10h.01M15 10h.01"/></svg>
 
 <script>
+  const themeToggle = document.getElementById('themeToggle');
+  function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    const light = theme === 'light';
+    themeToggle.setAttribute('aria-pressed', String(light));
+    themeToggle.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
+    themeToggle.title = light ? 'Switch to dark mode' : 'Switch to light mode';
+    document.getElementById('themeColor').content = light ? '#f5f8f6' : '#06100d';
+    try { localStorage.setItem('ghost-theme', theme); } catch (e) { /* preference remains for this visit */ }
+  }
+  themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
+  setTheme(document.documentElement.dataset.theme || 'dark');
+
   const log = document.getElementById('log');
   const input = document.getElementById('text');
   const clock = document.getElementById('clock');

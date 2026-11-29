@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#07130f">
+<meta name="theme-color" id="themeColor" content="#06100d">
 <title>Ghost Signal · Care Console</title>
+<script>
+  try { var q = new URLSearchParams(location.search).get('theme'); document.documentElement.dataset.theme = (q === 'light' || q === 'dark') ? q : (localStorage.getItem('ghost-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')); } catch (e) { /* keep dark */ }
+</script>
 <style>
   :root {
     color-scheme: dark;
@@ -66,6 +69,16 @@
   @media(max-width:930px){.workspace{grid-template-columns:1fr}.side{position:static}.patients{max-height:280px}.grid{grid-template-columns:1fr}.hero-card{display:none}.stats{grid-template-columns:1fr 1fr}}
   @media(max-width:620px){.shell{padding:0 14px 30px}.topbar{height:auto;padding:13px 0;gap:12px}.brand small,.status{display:none}.top-actions{gap:5px}.btn{padding:9px 12px}.hide-sm{display:none}.sm-only{display:inline}.mark{width:36px;height:36px}.hero{padding-top:28px}.stats{grid-template-columns:1fr 1fr}.stat{padding:13px}.fields{grid-template-columns:1fr}.field.full{grid-column:auto}.med-editor{grid-template-columns:1fr 1fr}.med-editor .times{grid-column:1/-1}.detail-top{display:block}.detail-actions{justify-content:start;margin-top:14px}.adherence{align-items:start}.form-actions{align-items:stretch;flex-direction:column}.dialog{border-radius:18px}.auth input{width:120px}}
   @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+  /* Theme system: the care console is calm in daylight, focused after dark. */
+  :root{--shadow:0 28px 70px rgba(0,0,0,.22);--field:#081611;--soft:#0a1813;--raised:#142c23;--active:#173128;--tag:#1b3b30;--tag-text:#c3dacf;--dialog:#0d2019;--overlay:rgba(1,8,6,.78);--ring-track:#243b33;--ring-center:#0e211a;--toast:#173428}
+  .theme-toggle{width:44px;padding:0;border-radius:12px}.theme-toggle .sun{display:none}.theme-toggle .moon{display:block}
+  .theme-toggle .ico{width:19px;height:19px}.theme-toggle:hover{background:#173128}
+  .patient-filter{position:relative;padding:10px 12px 2px}.patient-filter .ico{position:absolute;left:23px;top:21px;color:var(--muted);width:16px;height:16px}.patient-filter input{width:100%;min-height:40px;padding:9px 10px 9px 34px;border:1px solid var(--line);border-radius:11px;background:var(--field);color:var(--text);outline:0}.patient-filter input::placeholder{color:var(--muted)}.patient-filter input:focus{border-color:var(--mint);box-shadow:0 0 0 3px rgba(98,230,173,.16)}
+  [data-theme="light"]{color-scheme:light;--night:#f5f8f6;--surface:#ffffff;--panel:#ffffff;--line:#d9e5df;--text:#17251f;--muted:#61736a;--ghost:#74be42;--mint:#008a61;--amber:#a85b00;--red:#bf3f46;--blue:#2563c6;--shadow:0 18px 52px rgba(24,54,41,.10);--field:#f7faf8;--soft:#f1f6f3;--raised:#edf5f0;--active:#e6f4eb;--tag:#e7f4ec;--tag-text:#266043;--dialog:#ffffff;--overlay:rgba(19,36,28,.32);--ring-track:#dce9e2;--ring-center:#ffffff;--toast:#173e2c}
+  [data-theme="light"] body{background:radial-gradient(circle at 12% -12%,rgba(108,190,136,.19),transparent 31rem),radial-gradient(circle at 92% 8%,rgba(248,198,112,.15),transparent 26rem),var(--night)}
+  [data-theme="light"] .topbar{border-color:var(--line)}[data-theme="light"] .btn{background:#fff;border-color:var(--line)}[data-theme="light"] .btn:hover{background:#f4faf6;border-color:#9dcbb0}[data-theme="light"] .btn.primary{background:var(--ghost);border-color:var(--ghost);color:#17320e}[data-theme="light"] .btn.ghost{background:transparent}[data-theme="light"] .theme-toggle:hover{background:var(--active)}
+  [data-theme="light"] .hero-card,[data-theme="light"] .stat{background:rgba(255,255,255,.8);box-shadow:0 10px 30px rgba(24,54,41,.04)}[data-theme="light"] .card{background:linear-gradient(155deg,#fff,#fafffc);box-shadow:var(--shadow)}[data-theme="light"] .patient-item:hover,[data-theme="light"] .patient-item.active{background:var(--active)}[data-theme="light"] .avatar{background:#d9efe1;color:#216341}[data-theme="light"] .section{background:#fbfdfc}[data-theme="light"] .med{border-color:var(--line)}[data-theme="light"] .time{background:#e8f5ed;color:#20593d}[data-theme="light"] .ring:before{background:var(--ring-center)}[data-theme="light"] .number{background:var(--raised)}[data-theme="light"] .dose-dot{background:#dcebe2}[data-theme="light"] .insight{background:#f0f8f4;color:#294235;border-color:#cfe8d9}[data-theme="light"] .seg{background:var(--soft)}[data-theme="light"] .seg button.active{background:#d8eee0;color:var(--text)}[data-theme="light"] .switchline{border-color:var(--line)}[data-theme="light"] .modal{background:var(--overlay)}[data-theme="light"] .dialog,[data-theme="light"] .dialog-head{background:var(--dialog);border-color:var(--line)}[data-theme="light"] .field input,[data-theme="light"] .field select,[data-theme="light"] .field textarea,[data-theme="light"] .med-editor input,[data-theme="light"] .med-editor select,[data-theme="light"] .auth input{background:var(--field);color:var(--text);border-color:var(--line)}[data-theme="light"] .ai-box{background:#f4f8ff;border-color:#d6e3fd}[data-theme="light"] .close:hover{background:var(--active)}[data-theme="light"] .toast{background:var(--toast);box-shadow:0 16px 50px rgba(14,32,22,.24)}[data-theme="light"] .tag{background:var(--tag);color:var(--tag-text)}[data-theme="light"] .tag.alert{background:#fff0ec;color:#a14028}
+  [data-theme="light"] .theme-toggle .sun{display:block}[data-theme="light"] .theme-toggle .moon{display:none}
 </style>
 </head>
 <body>
@@ -75,6 +88,7 @@
     <div class="top-actions">
       <span class="status"><i class="dot"></i><span id="mode">Connecting</span></span>
       <div class="auth" id="auth"><input id="key" type="password" placeholder="Clinic key" aria-label="Clinic key"><button class="btn" id="unlock"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Unlock</button></div>
+      <button class="btn theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" aria-pressed="false" title="Switch to light mode"><svg class="ico moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg><svg class="ico sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
       <a class="btn ghost" href="/"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span class="hide-sm">Open phone</span><span class="sm-only">Phone</span></a>
       <button class="btn primary" id="newPlan"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>New plan</button>
     </div>
@@ -95,6 +109,7 @@
   <main class="workspace">
     <aside class="card side">
       <div class="card-head"><h2>Patients</h2><span class="count" id="patientCount">0 people</span></div>
+      <label class="patient-filter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="patientSearch" type="search" autocomplete="off" placeholder="Find a patient" aria-label="Find a patient"></label>
       <div class="patients" id="patients"></div>
     </aside>
     <section class="card detail" id="detail">
@@ -133,6 +148,15 @@
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
+const setTheme = theme => {
+  document.documentElement.dataset.theme = theme;
+  const light = theme === 'light', toggle = $('#themeToggle');
+  if (toggle) { toggle.setAttribute('aria-pressed', String(light)); toggle.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode'); toggle.title = light ? 'Switch to dark mode' : 'Switch to light mode'; }
+  $('#themeColor').content = light ? '#f5f8f6' : '#06100d';
+  try { localStorage.setItem('ghost-theme', theme); } catch (e) { /* preference remains for this visit */ }
+};
+const toggleTheme = () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+setTheme(document.documentElement.dataset.theme || 'dark');
 const esc = value => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 let config = {needs_key:false,ai:false,default_times:{1:['08:00'],2:['08:00','20:00'],3:['08:00','14:00','20:00'],4:['08:00','12:00','16:00','20:00']}};
 let patients = [], selected = null, clinicKey = sessionStorage.getItem('ghost-provider-key') || '';
@@ -157,8 +181,10 @@ async function load(keep=true){
 function render(){
   const taken=patients.reduce((n,p)=>n+p.adherence.taken,0),missed=patients.reduce((n,p)=>n+p.adherence.missed,0),total=taken+missed;
   const nexts=patients.filter(p=>p.next).sort((a,b)=>a.next-b.next);
-  $('#sPatients').textContent=patients.length;$('#sTaken').textContent=taken;$('#sMissed').textContent=missed;$('#heroRate').textContent=total?Math.round(taken/total*100)+'%':'No data yet';$('#sNext').textContent=nexts.length?when(nexts[0].next,nexts[0].tz):'—';$('#patientCount').textContent=`${patients.length} ${patients.length===1?'person':'people'}`;
-  $('#patients').innerHTML=patients.length?patients.map(p=>`<button class="patient-item ${selected&&p.id===selected.id?'active':''}" data-id="${p.id}"><span class="avatar">${esc(initials(p.name))}</span><span><b>${esc(p.name)}</b><small>${esc(p.meds.length+' medicine'+(p.meds.length===1?'':'s'))} · ${esc(p.channel.toUpperCase())}</small></span><span class="mini-rate">${esc(percent(p.adherence))}</span></button>`).join(''):`<div class="empty"><svg class="ico big" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>No patients yet.<br>Create a plan to start.</div>`;
+  const search=($('#patientSearch').value||'').trim().toLocaleLowerCase();
+  const visible=patients.filter(p=>`${p.name} ${p.channel} ${p.meds.map(m=>m.what).join(' ')}`.toLocaleLowerCase().includes(search));
+  $('#sPatients').textContent=patients.length;$('#sTaken').textContent=taken;$('#sMissed').textContent=missed;$('#heroRate').textContent=total?Math.round(taken/total*100)+'%':'No data yet';$('#sNext').textContent=nexts.length?when(nexts[0].next,nexts[0].tz):'—';$('#patientCount').textContent=search?`${visible.length} of ${patients.length}`:`${patients.length} ${patients.length===1?'person':'people'}`;
+  $('#patients').innerHTML=visible.length?visible.map(p=>`<button class="patient-item ${selected&&p.id===selected.id?'active':''}" data-id="${p.id}"><span class="avatar">${esc(initials(p.name))}</span><span><b>${esc(p.name)}</b><small>${esc(p.meds.length+' medicine'+(p.meds.length===1?'':'s'))} · ${esc(p.channel.toUpperCase())}</small></span><span class="mini-rate">${esc(percent(p.adherence))}</span></button>`).join(''):patients.length?`<div class="empty">No patient matches “${esc(search)}”.</div>`:`<div class="empty"><svg class="ico big" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>No patients yet.<br>Create a plan to start.</div>`;
   document.querySelectorAll('.patient-item').forEach(b=>b.onclick=()=>{selected=patients.find(p=>p.id===Number(b.dataset.id));render()});
   renderDetail();
 }
@@ -192,7 +218,7 @@ function addMed(data={drug:'',dose:'',times:['08:00']}){
 async function parsePrescription(){const text=$('#prescription').value.trim();if(!text){$('#formError').textContent='Paste a prescription first.';return}const b=$('#parse');b.disabled=true;b.textContent='Reading…';try{const r=await api('/api/provider/parse',{method:'POST',body:JSON.stringify({text})});if(!r.meds.length)throw new Error('No medicines found. Add them manually.');$('#medEditors').innerHTML='';r.meds.forEach(addMed);flash(`${r.meds.length} medicine${r.meds.length===1?'':'s'} filled by ${r.method==='ai'?'AI':'safe rules'}. Please review them.`);$('#formError').textContent=''}catch(e){$('#formError').textContent=e.message}finally{b.disabled=false;b.textContent='Read prescription'}}
 async function savePlan(e){e.preventDefault();const rows=[...document.querySelectorAll('.med-editor')];const meds=rows.map(r=>({drug:r.querySelector('.drug').value.trim(),dose:r.querySelector('.dose').value.trim(),times:r.querySelector('.timeInput').value.trim().split(/[\s,]+/).filter(Boolean)}));const body={name:$('#name').value.trim(),number:$('#number').value.trim(),country:$('#country').value,lang:$('#language').value,channel:$('#channel').value,locked:$('#locked').checked,family:$('#family').value.trim(),meds};const b=$('#save');b.disabled=true;b.textContent='Saving…';try{selected=await api('/api/provider/patients',{method:'POST',body:JSON.stringify(body)});closePlan();await load();flash(`${selected.name}'s plan is active. A welcome SMS was queued.`)}catch(err){$('#formError').textContent=err.message}finally{b.disabled=false;b.textContent='Save plan & notify patient'}}
 
-$('#newPlan').onclick=openPlan;$('#close').onclick=closePlan;$('#modal').onclick=e=>{if(e.target.id==='modal')closePlan()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closePlan()});$('#addMed').onclick=()=>addMed();$('#parse').onclick=parsePrescription;$('#planForm').onsubmit=savePlan;$('#unlock').onclick=async()=>{clinicKey=$('#key').value;sessionStorage.setItem('ghost-provider-key',clinicKey);await load(false)};$('#key').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#unlock').click()}};
+$('#newPlan').onclick=openPlan;$('#themeToggle').onclick=toggleTheme;$('#patientSearch').oninput=render;$('#close').onclick=closePlan;$('#modal').onclick=e=>{if(e.target.id==='modal')closePlan()};document.addEventListener('keydown',e=>{if(e.key==='Escape')closePlan()});$('#addMed').onclick=()=>addMed();$('#parse').onclick=parsePrescription;$('#planForm').onsubmit=savePlan;$('#unlock').onclick=async()=>{clinicKey=$('#key').value;sessionStorage.setItem('ghost-provider-key',clinicKey);await load(false)};$('#key').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#unlock').click()}};
 boot();
 </script>
 </body>
