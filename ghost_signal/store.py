@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS patient_reports (
     status TEXT NOT NULL DEFAULT 'new'
 );
 CREATE INDEX IF NOT EXISTS patient_reports_patient ON patient_reports (patient_id, status, created DESC);
+CREATE TABLE IF NOT EXISTS clinic_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER NOT NULL, body TEXT NOT NULL, created REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS webmsg (
     id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL, text TEXT NOT NULL, at REAL NOT NULL
 );
@@ -68,6 +72,14 @@ _ADDED_COLUMNS = [
     ("meds", "locked", "INTEGER NOT NULL DEFAULT 0"),
     ("meds", "patient_id", "INTEGER"),
     ("patients", "next_visit", "REAL"),
+    # What the pill and its box look like, typed by the clinic and repeated word for word.
+    ("meds", "pill_color", "TEXT NOT NULL DEFAULT ''"),
+    ("meds", "pill_shape", "TEXT NOT NULL DEFAULT ''"),
+    ("meds", "box", "TEXT NOT NULL DEFAULT ''"),
+    # Patient reports: a short note for the doctor, an urgent flag, and how the report came in.
+    ("patient_reports", "summary", "TEXT NOT NULL DEFAULT ''"),
+    ("patient_reports", "urgent", "INTEGER NOT NULL DEFAULT 0"),
+    ("patient_reports", "source", "TEXT NOT NULL DEFAULT 'report'"),
 ]
 
 
@@ -240,6 +252,14 @@ class Med:
     channel: str = "call"  # call | sms
     locked: bool = False  # the clinic chose the channel; the patient cannot change it
     patient_id: int | None = None  # set for plans made on the clinic dashboard
+    pill_color: str = ""  # e.g. "white", "pink and white"; typed by the clinic, never rewritten
+    pill_shape: str = ""  # e.g. "small round tablet"
+    box: str = ""  # e.g. "blue and white box, says Glucophage"
+
+    @property
+    def look(self) -> str:
+        """'white small round tablet' (empty when the clinic did not describe it)."""
+        return " ".join(x for x in (self.pill_color.strip(), self.pill_shape.strip()) if x)
 
 
 @dataclass
@@ -252,17 +272,19 @@ class Dose:
     state: str  # waiting | confirmed | missed | cancelled
 
 
-_MED_COLS = "id, number, times, what, spoken, lang, tz, channel, locked, patient_id"
+_MED_COLS = "id, number, times, what, spoken, lang, tz, channel, locked, patient_id, pill_color, pill_shape, box"
 _DOSE_COLS = "id, med_id, due, next_try, attempts, state"
 
 
 def add_med(number: str, times: str, what: str, spoken: str, lang: str, tz: str,
-            channel: str = "call", locked: bool = False, patient_id: int | None = None) -> int:
+            channel: str = "call", locked: bool = False, patient_id: int | None = None,
+            pill_color: str = "", pill_shape: str = "", box: str = "") -> int:
     with _lock:
         cur = _conn().execute(
-            "INSERT INTO meds (number, times, what, spoken, lang, tz, channel, locked, patient_id, created) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (number, times, what, spoken, lang, tz, channel, int(locked), patient_id, time.time()),
+            "INSERT INTO meds (number, times, what, spoken, lang, tz, channel, locked, patient_id, pill_color, "
+            "pill_shape, box, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (number, times, what, spoken, lang, tz, channel, int(locked), patient_id, pill_color, pill_shape,
+             box, time.time()),
         )
         return int(cur.lastrowid)
 
@@ -400,9 +422,12 @@ class Patient:
 class PatientReport:
     id: int
     patient_id: int
-    body: str  # deliberately sent with REPORT / CARE, never logged or sent to the AI
+    body: str  # the patient's own words, never logged; REPORT / CARE words are never sent to the AI
     created: float
     status: str  # new | reviewed
+    summary: str = ""  # a short note for the doctor (AI or rules); the body stays the record
+    urgent: bool = False  # words like chest pain or trouble breathing
+    source: str = "report"  # report (REPORT / CARE command) | chat (a free-text message)
 
 
 def add_patient(name: str, number: str, lang: str, next_visit: float | None = None) -> int:
@@ -440,23 +465,27 @@ def set_next_visit(patient_id: int, next_visit: float | None) -> None:
     _run("UPDATE patients SET next_visit = ? WHERE id = ?", (next_visit, patient_id))
 
 
-def add_patient_report(patient_id: int, body: str) -> int:
-    """Store a deliberate patient report. Callers must not log its contents."""
+def add_patient_report(patient_id: int, body: str, summary: str = "", urgent: bool = False,
+                       source: str = "report") -> int:
+    """Store a patient report. Callers must not log its contents."""
     with _lock:
         cur = _conn().execute(
-            "INSERT INTO patient_reports (patient_id, body, created) VALUES (?, ?, ?)",
-            (patient_id, body[:480], time.time()),
+            "INSERT INTO patient_reports (patient_id, body, created, summary, urgent, source) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (patient_id, body[:480], time.time(), summary[:240], int(urgent), source),
         )
         return int(cur.lastrowid)
 
 
 def reports_of(patient_id: int) -> list[PatientReport]:
+    """New reports first (urgent ones on top), then reviewed ones; newest first inside each group."""
     rows = _run(
-        "SELECT id, patient_id, body, created, status FROM patient_reports WHERE patient_id = ? "
-        "ORDER BY CASE status WHEN 'new' THEN 0 ELSE 1 END, created DESC",
+        "SELECT id, patient_id, body, created, status, summary, urgent, source FROM patient_reports "
+        "WHERE patient_id = ? ORDER BY CASE status WHEN 'new' THEN 0 ELSE 1 END, "
+        "CASE WHEN status = 'new' THEN urgent ELSE 0 END DESC, created DESC",
         (patient_id,),
     )
-    return [PatientReport(*row) for row in rows]
+    return [PatientReport(*row[:6], bool(row[6]), row[7]) for row in rows]
 
 
 def review_patient_report(patient_id: int, report_id: int) -> bool:
@@ -478,7 +507,22 @@ def delete_patient(patient_id: int) -> None:
     for m in plan_of(patient_id):
         stop_med(m.id)
     _run("DELETE FROM patient_reports WHERE patient_id = ?", (patient_id,))
+    _run("DELETE FROM clinic_messages WHERE patient_id = ?", (patient_id,))
     _run("DELETE FROM patients WHERE id = ?", (patient_id,))
+
+
+def add_clinic_message(patient_id: int, body: str) -> int:
+    """A message the clinic sent to the patient from the dashboard (kept in the patient file)."""
+    with _lock:
+        cur = _conn().execute("INSERT INTO clinic_messages (patient_id, body, created) VALUES (?, ?, ?)",
+                              (patient_id, body[:480], time.time()))
+        return int(cur.lastrowid)
+
+
+def clinic_messages(patient_id: int) -> list[tuple[int, str, float]]:
+    """(id, text, sent at), newest first."""
+    return _run("SELECT id, body, created FROM clinic_messages WHERE patient_id = ? ORDER BY created DESC",
+                (patient_id,))
 
 
 def set_plan_channel(patient_id: int, channel: str, locked: bool) -> None:

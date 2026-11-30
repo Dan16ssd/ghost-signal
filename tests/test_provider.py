@@ -49,12 +49,17 @@ def test_rule_reader_structures_common_prescription():
     ]
 
 
-def test_bad_ai_plan_is_rejected_and_good_json_is_checked():
-    assert provider.parse_ai_plan("NONE") is None
-    assert provider.parse_ai_plan('{"meds":[{"drug":"x","dose":"1","times":["25:00"]}]}') is None
-    assert provider.parse_ai_plan(
-        'words {"meds":[{"drug":"Metformin","dose":"500 mg","times":["20:00","08:00"]}]} words'
-    ) == [{"drug": "Metformin", "dose": "500 mg", "times": ["08:00", "20:00"]}]
+def test_prescription_is_read_by_rules_even_when_ai_is_on(monkeypatch):
+    from ghost_signal.config import Settings
+
+    def no_ai(*args, **kwargs):
+        raise AssertionError("the clinic's prescription must never be read by a model")
+
+    monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_segments=3))
+    monkeypatch.setattr(answer, "_ai", no_ai)
+    rows, method = provider.read_prescription("Metformin 500 mg twice daily")
+    assert method == "rules"
+    assert rows == [{"drug": "Metformin", "dose": "500 mg", "times": ["08:00", "20:00"]}]
 
 
 def test_demo_dashboard_creates_a_named_plan_for_only_this_simulator():

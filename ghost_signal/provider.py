@@ -1,7 +1,7 @@
 """Clinic medication plans: a nurse or doctor sets each patient's drugs, doses and times.
 
 The plan becomes ordinary `meds` rows, so the dose loop (calls, SMS, retries, family alerts,
-STOP) is the same one the MEDS command uses. This module only reads prescriptions, picks
+STOP) is the same one the MEDS command uses. This module only reads prescriptions (by rules, no AI), picks
 default times and summarises adherence.
 """
 
@@ -143,44 +143,10 @@ def parse_plan(text: str) -> list[dict]:
     return rows[:MAX_PLAN_MEDS]
 
 
-AI_PLAN_PROMPT = """Read this prescription or medicine list written by a clinic. Reply with JSON only:
-{"meds": [{"drug": "<name>", "dose": "<amount, form and food rule, e.g. 500 mg, 1 tablet, after meals>", "times": ["HH:MM"]}]}
-Use 24-hour local times, 1 to 4 per drug. Defaults: once 08:00; twice 08:00 20:00; three times 08:00 14:00 20:00;
-four times 08:00 12:00 16:00 20:00; at night 21:00. Keep the drug names as written. Never add a drug that is not
-in the text, and never change a dose. If there are no medicines, reply exactly: NONE"""
-
-
-def parse_ai_plan(reply: str | None) -> list[dict] | None:
-    """The AI's JSON -> checked plan rows; None if it is not usable."""
-    if not reply or reply.strip() == "NONE":
-        return None
-    m = re.search(r"\{.*\}", reply, re.S)
-    if not m:
-        return None
-    try:
-        items = json.loads(m.group(0))["meds"]
-        rows = []
-        for it in items[:MAX_PLAN_MEDS]:
-            drug = str(it["drug"]).strip()[:60]
-            times = sorted({t for t in it["times"] if valid_time(t)})[: meds.MAX_TIMES]
-            if drug and times:
-                rows.append({"drug": drug, "dose": str(it.get("dose") or "").strip()[:40], "times": times})
-    except (ValueError, KeyError, TypeError):
-        return None
-    return rows or None
-
-
 def read_prescription(text: str) -> tuple[list[dict], str]:
-    """(plan rows, 'ai' | 'rules'). AI first when it is on; rules if AI is off or fails."""
-    if answer.settings.use_llm:
-        try:
-            rows = parse_ai_plan(answer._ai(AI_PLAN_PROMPT, text[:2000], max_tokens=1500))
-            if rows:
-                return rows, "ai"
-        except Exception:  # noqa: BLE001 - rules still work
-            log.exception("AI prescription reading failed")
+    """(plan rows, 'rules'). The clinic's prescription is read by fixed rules only, never by an AI model,
+    so a drug name, dose or time is never invented or changed. The clinician reviews every row."""
     return parse_plan(text), "rules"
-
 
 # --- Adherence --------------------------------------------------------------------------
 

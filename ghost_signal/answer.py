@@ -290,6 +290,39 @@ def _spoken_what(what: str, language: str) -> str:
     return (out or "").strip()[:80]
 
 
+def speakable(text: str, language: str) -> str:
+    """The clinic's words as the call voice will say them, with no AI in between.
+
+    The voice reads the text as typed. Only when the voice speaks another language (Lao is heard in
+    Thai) and the text is not in Latin letters is it left out of the call; the SMS still shows it.
+    """
+    text = (text or "").strip()
+    if meds.voice_language(language) == language or text.isascii():
+        return text
+    return ""
+
+
+def look_lines(m: store.Med, language: str) -> list[str]:
+    """['Pill: white round tablet.', 'Box: blue and white box.'] from the clinic's record, word for word."""
+    lines = []
+    if m.look:
+        lines.append(f"{message('meds_pill', language)} {m.look}.")
+    if m.box.strip():
+        lines.append(f"{message('meds_box', language)} {m.box.strip()}.")
+    return lines
+
+
+def spoken_looks(m: store.Med) -> list[str]:
+    """The look lines the call voice can read (labels in the voice's language)."""
+    voice = meds.voice_language(m.lang)
+    out = []
+    if speakable(m.look, m.lang):
+        out.append(f"{message('meds_pill', voice)} {m.look}.")
+    if speakable(m.box, m.lang):
+        out.append(f"{message('meds_box', voice)} {m.box.strip()}.")
+    return out
+
+
 def call_language(text: str, language: str, country: countries.Country | None) -> str:
     """Which language the medicine call speaks.
 
@@ -322,7 +355,8 @@ def _meds(args: list[str], sender: str, language: str, country: countries.Countr
         items = store.meds_of(sender)
         if not items:
             return Reply(message("meds_none", language), language, "meds")
-        lines = " ".join(f"{i}) {m.times.replace(',', ' ')} {m.what}" for i, m in enumerate(items, 1))
+        lines = " ".join(" ".join([f"{i}) {m.times.replace(',', ' ')} {m.what}.", *look_lines(m, language)])
+                         for i, m in enumerate(items, 1))
         return Reply(sms.fit(f"{message('meds_list', language)} {lines}", settings.max_segments), language, "meds")
     if sub in {"del", "delete", "stop", "x"} and len(args) > 1 and args[1].isdigit():
         items = store.meds_of(sender)

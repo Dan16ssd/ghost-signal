@@ -105,11 +105,13 @@ def run_doses(now: float | None = None) -> int:
 
 
 def _dose_sms(m: store.Med) -> str:
-    """'Fatima, MEDICINE TIME: Metformin 500 mg. Reply 1 when you have taken it.'"""
+    """'Fatima, MEDICINE TIME: Metformin 500 mg. Pill: white round. Box: blue box. Reply 1 when you have taken it.'
+    Every part comes from the clinic's record or a fixed message. No AI writes or rewrites it."""
     name = _first_name(m)
     head = f"{name}, " if name else ""
-    return sms.fit(f"{head}{answer.message('meds_due', m.lang)} {m.what}. {answer.message('meds_press', m.lang)}",
-                   settings.max_segments)
+    looks = " ".join(answer.look_lines(m, m.lang))
+    body = f"{head}{answer.message('meds_due', m.lang)} {m.what}. {looks} {answer.message('meds_press', m.lang)}"
+    return sms.fit(re.sub(r"\s+", " ", body), settings.max_segments)
 
 
 async def _reminder_loop() -> None:
@@ -194,7 +196,7 @@ def _call_text(d: store.Dose) -> tuple[str, str, str]:
     """What the voice says, the language it is spoken in, and the browser speech code."""
     m = store.med(d.med_id)
     script, say_lang, _ = answer.call_voice(m.lang)
-    parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m))
+    parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m), answer.spoken_looks(m))
     return " ".join(parts), meds.voice_language(m.lang), meds.browser_lang(say_lang)
 
 
@@ -299,6 +301,10 @@ class PlanMed(BaseModel):
     drug: str = Field(min_length=1, max_length=60)
     dose: str = Field(default="", max_length=40)
     times: list[str] = Field(min_length=1, max_length=meds.MAX_TIMES)
+    # What the patient sees at home. Stored and repeated exactly as typed.
+    pill_color: str = Field(default="", max_length=30)  # "white", "pink and white"
+    pill_shape: str = Field(default="", max_length=30)  # "small round tablet", "long capsule"
+    box: str = Field(default="", max_length=60)  # "blue and white box, says Glucophage"
 
 
 class NewPatient(BaseModel):
@@ -349,7 +355,8 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
         "channel": plan[0].channel if plan else "call",
         "locked": bool(plan[0].locked) if plan else False,
         "stopped": store.opted_out(p.number),
-        "meds": [{"id": m.id, "what": m.what, "times": m.times.split(","),
+        "meds": [{"id": m.id, "what": m.what, "times": m.times.split(","), "pill_color": m.pill_color,
+                  "pill_shape": m.pill_shape, "box": m.box,
                   "next": (d.due if (d := store.next_dose(m.id)) else None)} for m in plan],
         "next": min(upcoming) if upcoming else None,
         "family": [{"number": c, "accepted": ok} for c, ok in store.family_status(p.number)] if scope is None else [],
@@ -406,9 +413,11 @@ def provider_add(body: NewPatient, request: Request) -> dict:
 
     pid = store.add_patient(body.name.strip(), number, lang, visit)
     for m, t in zip(body.meds, times):
+        # The clinic's words are the record: no AI reads, translates or rewrites them.
         what = f"{m.drug.strip()} {m.dose.strip()}".strip()[:80]
-        med_id = store.add_med(number, t, what, answer._spoken_what(what, lang), lang, tz,
-                               channel=body.channel, locked=body.locked, patient_id=pid)
+        med_id = store.add_med(number, t, what, answer.speakable(what, lang), lang, tz,
+                               channel=body.channel, locked=body.locked, patient_id=pid,
+                               pill_color=m.pill_color.strip(), pill_shape=m.pill_shape.strip(), box=m.box.strip())
         store.add_dose(med_id, meds.next_due(t, tz, time.time()))
     welcome = answer.message("plan_welcome", lang)
     if number.startswith("web:"):
@@ -607,7 +616,7 @@ async def voice_dose(dose_id: int, request: Request) -> Response:
         return _voice(twilio_sms.voice_twiml([script["thanks"]], say_lang, voice))
     action = f"{settings.public_base_url}/voice/answer/{dose_id}" if settings.public_base_url \
         else f"/voice/answer/{dose_id}"
-    parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m))
+    parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m), answer.spoken_looks(m))
     return _voice(twilio_sms.voice_twiml(parts, say_lang, voice, gather_action=action,
                                          after_gather=script["retry"]))
 
