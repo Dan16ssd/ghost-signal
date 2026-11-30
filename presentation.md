@@ -32,7 +32,8 @@ Say only what the app does. Each item below works in the running app.
 - No AI model reads a patient report. The reply to a report is a fixed message, translated in advance. The clinician reads the patient's exact words.
 - It does not alert the clinician yet. A report waits on the dashboard. That is the first thing to build next.
 
-Where AI is used: reading a pasted prescription into editable rows, translating fixed messages and call scripts into other languages, writing sourced SMS answers to general questions, and summarising adherence numbers. Do not say it "talks to the patient about their symptoms".
+Where AI is NOT used: the clinic's drugs, doses, times, pill look and box, the prescription reader, and everything a patient tells the clinic. These are fixed rules and stored words, so nothing can be invented. The patient chat only passes words to the doctor and flags danger words; say "it tells the doctor what the patient reports", never "it treats" or "it advises".
+Where AI is used: translating fixed messages and call scripts into other languages, writing sourced SMS answers to general questions, and summarising adherence numbers. Do not say it "talks to the patient about their symptoms" or gives advice.
 
 ## Patient record
 
