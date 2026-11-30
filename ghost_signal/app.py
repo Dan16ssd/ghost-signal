@@ -362,9 +362,21 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
         "family": [{"number": c, "accepted": ok} for c, ok in store.family_status(p.number)] if scope is None else [],
         "adherence": stats,
         "next_visit": p.next_visit,
-        "reports": [{"id": r.id, "text": r.body, "at": r.created, "status": r.status} for r in reports],
+        "reports": [{"id": r.id, "text": r.body, "at": r.created, "status": r.status, "summary": r.summary,
+                     "urgent": r.urgent, "source": r.source} for r in reports],
         "new_reports": sum(1 for r in reports if r.status == "new"),
+        "urgent_reports": sum(1 for r in reports if r.status == "new" and r.urgent),
+        "timeline": _timeline(reports, store.clinic_messages(p.id)),
     }
+
+
+def _timeline(reports: list[store.PatientReport], sent: list[tuple[int, str, float]]) -> list[dict]:
+    """The patient file: what the patient told the clinic and what the clinic sent, newest first."""
+    items = [{"who": "patient", "text": r.body, "at": r.created, "urgent": r.urgent, "source": r.source,
+              "summary": r.summary} for r in reports]
+    items += [{"who": "clinic", "text": text, "at": at, "urgent": False, "source": "message", "summary": ""}
+              for _, text, at in sent]
+    return sorted(items, key=lambda i: i["at"], reverse=True)[:60]
 
 
 @app.get("/api/provider/config")
@@ -482,6 +494,47 @@ def provider_visit(patient_id: int, body: Visit, request: Request) -> dict:
     p = _own_patient(patient_id, scope)
     store.set_next_visit(patient_id, _visit(body.next_visit, _patient_tz(p)))
     return _patient_view(store.patient(patient_id), scope)
+
+
+class ClinicMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+def _tell_patient(p: store.Patient, text: str) -> None:
+    """One SMS to the patient (or the simulator phone). The clinic's words, sent as typed."""
+    text = sms.fit(text, settings.max_segments)
+    if p.number.startswith("web:"):
+        store.web_message(p.number, text)
+    else:
+        _send(p.number, text)
+
+
+@app.post("/api/provider/patients/{patient_id}/message")
+def provider_message(patient_id: int, body: ClinicMessage, request: Request) -> dict:
+    """The clinician texts the patient. Nothing is rewritten, and the text is kept in the patient file."""
+    scope = _clinic_scope(request)
+    p = _own_patient(patient_id, scope)
+    if store.opted_out(p.number):
+        raise HTTPException(status_code=409, detail="This phone sent STOP.")
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Write a message first.")
+    store.add_clinic_message(patient_id, text)
+    _tell_patient(p, f"{answer.message('care_clinic_says', p.lang)} {text}")
+    return _patient_view(p, scope)
+
+
+@app.post("/api/provider/patients/{patient_id}/checkin")
+def provider_checkin(patient_id: int, request: Request) -> dict:
+    """Ask the patient how they feel. They answer BETTER / SAME / WORSE or text a symptom."""
+    scope = _clinic_scope(request)
+    p = _own_patient(patient_id, scope)
+    if store.opted_out(p.number):
+        raise HTTPException(status_code=409, detail="This phone sent STOP.")
+    text = answer.message("care_checkin", p.lang)
+    store.add_clinic_message(patient_id, text)
+    _tell_patient(p, text)
+    return _patient_view(p, scope)
 
 
 @app.patch("/api/provider/patients/{patient_id}/reports/{report_id}")

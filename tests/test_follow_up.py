@@ -119,7 +119,8 @@ def test_report_text_is_never_sent_to_the_ai(monkeypatch):
 
 def test_every_care_message_exists_in_all_launch_languages():
     keys = {k for k in lang.MESSAGES["en"] if k.startswith("care_")}
-    assert keys == {"care_help", "care_no_plan", "care_no_visit", "care_visit", "care_report_saved"}
+    assert keys == {"care_help", "care_no_plan", "care_no_visit", "care_visit", "care_report_saved",
+                    "care_checkin", "care_clinic_says"}
     for code in ("ar", "lo"):
         assert keys <= set(lang.MESSAGES[code]), code
 

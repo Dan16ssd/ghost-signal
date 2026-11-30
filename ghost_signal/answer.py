@@ -12,7 +12,7 @@ from functools import lru_cache
 from urllib.parse import unquote
 
 from . import lang as L
-from . import countries, meds, reminders, sms, sources, store
+from . import care, countries, meds, reminders, sms, sources, store
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -452,7 +452,30 @@ def _care(words: list[str], kind: str, sender: str, language: str) -> Reply:
         tz = plan[0].tz if plan else countries.timezone(countries.from_number(patient.number))
         local = datetime.fromtimestamp(patient.next_visit, ZoneInfo(tz)).strftime("%Y-%m-%d %H:%M")
         return Reply(sms.fit(f"{message('care_visit', language)} {local}.", settings.max_segments), language, "care")
-    store.add_patient_report(patient.id, _care_text(words))
+    body = _care_text(words)
+    summary, urgent = care.summarize_report(body)
+    store.add_patient_report(patient.id, body, summary, urgent)
+    return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care")
+
+
+def _chat(text: str, sender: str, language: str) -> Reply | None:
+    """A patient with a clinic record texts how they feel, without any command.
+
+    'my feet are swollen', 'worse', 'I have a headache since yesterday' go to the clinic as they were written,
+    with a note and an urgent flag found by fixed word lists (no AI reads them). The reply is the same fixed
+    safe message as for REPORT. Questions and other texts return None and are answered as usual.
+    """
+    patient = store.patient_by_number(sender)
+    if patient is None:
+        return None
+    trend = care.trend_of(text)
+    if trend is not None:
+        store.add_patient_report(patient.id, text[:480], f"Patient says: {trend}.", trend == "worse", "trend")
+    else:
+        note = care.read(text)
+        if note is None:
+            return None
+        store.add_patient_report(patient.id, text, note.summary, note.urgent, "chat")
     return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care")
 
 
@@ -540,6 +563,10 @@ def handle(text: str, sender: str | None = None, country: countries.Country | No
             if forecast is None:
                 return Reply(message("not_found", language), language, "not_found")
             return Reply(sms.fit(forecast, settings.max_segments), language, "weather")
+
+        chat = _chat(text, sender, language)
+        if chat is not None:
+            return chat
 
         store.count("question")
         found = _search(text, language)
