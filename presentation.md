@@ -4,11 +4,25 @@ Kiro: when the user starts work on the presentation, demo video, pitch or Devpos
 
 ## The story to open with
 
-> When I visit the hospital in Egypt, I see older patients leave with a bag of medicine and a paper schedule. At home, many of them live with a basic button phone, not a smartphone. A dose is missed. Then another. The doctor often finds out only when the patient comes back sicker.
->
-> I built **Ghost Signal** so the phone they already trust can be a safe line back to their care team.
+Open with the story, in this order: my grandma, then me as a medical student, then the patients, then the phone.
 
-Use this as the opening of the demo video and of the spoken presentation. Show a paper medicine schedule, then an old button phone, then the Ghost Signal simulator receiving a medicine call or SMS.
+> This is my grandma. [Say, in your own words, the complication she had: what happened to her health and what it did to the family.] She lived alone, and nobody was there to remind her to take her medicine.
+>
+> I am a medical student. In the hospital, I see the same story again and again. An older patient lives alone, goes home with a bag of medicine and a paper schedule, and forgets a dose. Then another. Nobody reminds them. Nobody notices until they come back sicker.
+>
+> It is even harder for patients with Alzheimer's disease or other dementia. Remembering is exactly what they struggle with, so a schedule on paper cannot help them.
+>
+> And these patients are not going to learn a smartphone app. Here in Egypt, many older people do not own a smartphone and have little technology experience. What they have, and know how to use, is an ordinary phone. And what they need is simple: **someone to call them and remind them.**
+>
+> So I built **Ghost Signal**. It makes that call, with AI doing the work, on any phone, even the oldest button phone. It calls the patient by name, in their language, says exactly which medicine to take, and a family member is told if the calls go unanswered. No app. No data plan. No smartphone.
+
+Use this as the opening of the demo video and of the spoken presentation (about 40 seconds). Show a photo of your grandma if you are comfortable with it, then a paper medicine schedule, then an old button phone, then the Ghost Signal simulator receiving a medicine call.
+
+Notes for saying it honestly:
+- Fill in the grandma's complication yourself. Use only what is true. The app does not need an invented detail.
+- For dementia, say the call and the family alert help, because the patient does not have to remember to open anything and a relative hears when a dose is missed. Do not say it treats dementia or replaces a caregiver. A patient with advanced dementia may not be able to press `1`, which is why the family contact matters.
+- "With AI doing the work" is true for the voice-call language, translation and the sourced answers. The medicine, dose, times and pill description are the clinic's own words, repeated exactly. Say that line too: "the AI never decides what medicine to take."
+- Do not give statistics about missed doses or dementia unless you can show the source on screen.
 
 ## One-sentence pitch
 
@@ -68,7 +82,7 @@ Do not demo an AI diagnosis, a medicine instruction, a dose change, or a promise
 
 ## Demo flow (under three minutes)
 
-1. **0:00-0:25. The human problem.** Tell the Egypt story. Show an old phone and a paper schedule.
+1. **0:00-0:25. The human problem.** Tell the story above: grandma, the medical student, patients who live alone or have dementia, no smartphone. Show an old phone and a paper schedule. If it runs long, keep grandma and the one line "someone has to call them", and cut the rest.
 2. **0:25-0:55. The clinic sets the plan.** In the care console, create a record with a medicine "every 8 hours", the exact times, a next visit and the patient's language.
 3. **0:55-1:25. The old phone answers.** Press **Send test now**. The simulator rings or texts. Press `1` to confirm.
 4. **1:25-1:55. The patient reaches the clinic.** Send `NEXT VISIT`, then `REPORT ...`. Show the fixed, safe reply.
@@ -78,7 +92,8 @@ Do not demo an AI diagnosis, a medicine instruction, a dose change, or a promise
 
 ## Presentation rules
 
-- Start with the story, not the technology.
+- Start with the story, not the technology. Grandma first, then the patients, then the product.
+- The one-line message to repeat at the end: "Older people in Egypt already have a phone. They need someone to call them. Ghost Signal is that call."
 - Show the whole journey: clinic plan, basic phone, patient reply, clinician follow-up.
 - Say "older adult" or "patient". Say "taking medicine as planned" rather than "compliance".
 - Say "clinic" or "clinician" unless the screen shows a doctor.
