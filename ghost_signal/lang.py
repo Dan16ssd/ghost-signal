@@ -173,6 +173,8 @@ MESSAGES = {
         "care_checkin": "Your clinic asks: how do you feel today? Reply BETTER, SAME or WORSE, or text any new symptom. Your note goes to your clinic.",
         "care_clinic_says": "Message from your clinic:",
         "care_visit": "Your next clinic visit is",
+        "care_urgent": "This may be urgent. Call your emergency number or go to the nearest hospital now. Your words were sent to your clinic.",
+        "family_urgent": "Ghost Signal: urgent health message from",
         "care_report_saved": "Your note was sent to your clinic. Ghost Signal cannot diagnose or change medicine. If this feels urgent or severe, seek emergency care now.",
     },
     "lo": {
@@ -218,6 +220,8 @@ MESSAGES = {
         "care_checkin": "ຄລີນິກຖາມ: ມື້ນີ້ທ່ານຮູ້ສຶກແນວໃດ? ຕອບ ດີຂຶ້ນ, ຄືເກົ່າ ຫຼື ແຍ່ລົງ, ຫຼືບອກອາການໃໝ່. ຂໍ້ຄວາມຂອງທ່ານຈະສົ່ງຫາຄລີນິກ.",
         "care_clinic_says": "ຂໍ້ຄວາມຈາກຄລີນິກ:",
         "care_visit": "ວັນນັດຄັ້ງຕໍ່ໄປຂອງທ່ານແມ່ນ",
+        "care_urgent": "ອາການນີ້ອາດດ່ວນ. ກະລຸນາໂທຫາເບີສຸກເສີນ ຫຼື ໄປໂຮງໝໍໃກ້ທີ່ສຸດດຽວນີ້. ສົ່ງຂໍ້ຄວາມຂອງທ່ານຫາຄລີນິກແລ້ວ.",
+        "family_urgent": "Ghost Signal: ມີຂໍ້ຄວາມສຸຂະພາບດ່ວນຈາກ",
         "care_report_saved": "ສົ່ງຂໍ້ຄວາມຂອງທ່ານຫາຄລີນິກແລ້ວ. Ghost Signal ບໍ່ສາມາດບອກພະຍາດ ຫຼື ປ່ຽນຢາ. ຖ້າອາການດ່ວນ ຫຼື ຮຸນແຮງ, ກະລຸນາໄປຫາການຮັກສາສຸກເສີນທັນທີ.",
     },
     "ar": {
@@ -263,6 +267,8 @@ MESSAGES = {
         "care_checkin": "عيادتك تسأل: كيف حالك اليوم؟ أرسل أفضل أو نفسه أو أسوأ، أو اكتب أي أعراض جديدة. ملاحظتك تصل إلى عيادتك.",
         "care_clinic_says": "رسالة من عيادتك:",
         "care_visit": "موعدك القادم في العيادة هو",
+        "care_urgent": "قد تكون حالتك عاجلة. اتصل برقم الطوارئ أو اذهب إلى أقرب مستشفى الآن. تم إرسال كلماتك إلى عيادتك.",
+        "family_urgent": "Ghost Signal: رسالة صحية عاجلة من",
         "care_report_saved": "تم إرسال ملاحظتك إلى عيادتك. لا يستطيع Ghost Signal التشخيص أو تغيير الدواء. إذا كانت الحالة عاجلة أو شديدة، اطلب رعاية طارئة الآن.",
     },
 }

@@ -63,7 +63,7 @@ def test_care_shorthand_and_arabic_report():
     pid = _patient()
     answer.handle("CARE my chest feels tight at night", sender=EGYPT)
     arabic = answer.handle("REPORT ألم في الصدر", sender=EGYPT)
-    assert arabic.text == lang.MESSAGES["ar"]["care_report_saved"]
+    assert arabic.text == lang.MESSAGES["ar"]["care_urgent"]  # chest pain: get emergency care now
     bodies = sorted(r.body for r in store.reports_of(pid))
     assert bodies == sorted(["my chest feels tight at night", "ألم في الصدر"])
 
@@ -120,7 +120,7 @@ def test_report_text_is_never_sent_to_the_ai(monkeypatch):
 def test_every_care_message_exists_in_all_launch_languages():
     keys = {k for k in lang.MESSAGES["en"] if k.startswith("care_")}
     assert keys == {"care_help", "care_no_plan", "care_no_visit", "care_visit", "care_report_saved",
-                    "care_checkin", "care_clinic_says"}
+                    "care_checkin", "care_clinic_says", "care_urgent"}
     for code in ("ar", "lo"):
         assert keys <= set(lang.MESSAGES[code]), code
 

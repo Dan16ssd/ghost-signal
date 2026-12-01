@@ -85,3 +85,12 @@ def test_a_lao_plan_keeps_the_exact_words_in_sms_and_skips_unreadable_ones_in_th
     assert "ສີຂາວ" in appmod._dose_sms(m)  # the SMS shows the clinic's words as typed
     spoken = " ".join(answer.spoken_looks(m))
     assert "ສີຂາວ" not in spoken and "blue box" in spoken  # a Thai voice cannot read Lao script
+
+
+def test_lao_call_says_the_pill_label_in_thai_not_english():
+    from ghost_signal import answer, store
+    pid = store.add_patient("Noy", "+8562055512345", "lo")
+    med_id = store.add_med("+8562055512345", "08:00", "Amlodipine 5 mg", "", "lo", "Asia/Vientiane",
+                           patient_id=pid, pill_color="white", box="blue box")
+    lines = answer.spoken_looks(store.med(med_id))
+    assert lines and lines[0].startswith("เม็ดยา:") and not any("Pill:" in x or "Box:" in x for x in lines)

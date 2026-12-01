@@ -154,3 +154,25 @@ def test_checkin_message_fits_three_sms_parts_in_every_launch_language():
     from ghost_signal import sms
     for code in ("en", "ar", "lo"):
         assert sms.segments(lang.MESSAGES[code]["care_checkin"]) <= 3, code
+
+
+def test_danger_words_tell_the_patient_to_get_help_and_text_the_family():
+    _patient()
+    son = "+8562099988877"
+    store.invite_family(NUMBER, son)
+    store.accept_family(son)
+    r = answer.handle("Severe chest pain and I can't breathe", sender=NUMBER)
+    assert r.text == lang.MESSAGES["en"]["care_urgent"]
+    assert r.outbox == [(son, f"{lang.MESSAGES['lo']['family_urgent']} {NUMBER}")]  # in the son's language
+    # The same through REPORT; a contact who never said YES gets nothing.
+    store.invite_family(NUMBER, "+15550009999")
+    assert [to for to, _ in answer.handle("REPORT bleeding a lot", sender=NUMBER).outbox] == [son]
+
+
+def test_worse_or_a_plain_symptom_does_not_alarm_the_family():
+    _patient()
+    store.invite_family(NUMBER, "+15550004444")
+    store.accept_family("+15550004444")
+    for text in ("worse", "I have a mild cough"):
+        r = answer.handle(text, sender=NUMBER)
+        assert r.text == lang.MESSAGES["en"]["care_report_saved"] and r.outbox == []

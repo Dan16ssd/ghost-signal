@@ -312,14 +312,23 @@ def look_lines(m: store.Med, language: str) -> list[str]:
     return lines
 
 
+# Call-only labels for voices that speak another language's calls (Lao is heard in the Thai voice),
+# so the Thai voice does not say the English "Pill:" / "Box:".
+SPOKEN_LABELS = {"th": {"meds_pill": "เม็ดยา:", "meds_box": "กล่องยา:"}}
+
+
 def spoken_looks(m: store.Med) -> list[str]:
     """The look lines the call voice can read (labels in the voice's language)."""
     voice = meds.voice_language(m.lang)
+
+    def label(key: str) -> str:
+        return SPOKEN_LABELS.get(voice, {}).get(key) or message(key, voice)
+
     out = []
     if speakable(m.look, m.lang):
-        out.append(f"{message('meds_pill', voice)} {m.look}.")
+        out.append(f"{label('meds_pill')} {m.look}.")
     if speakable(m.box, m.lang):
-        out.append(f"{message('meds_box', voice)} {m.box.strip()}.")
+        out.append(f"{label('meds_box')} {m.box.strip()}.")
     return out
 
 
@@ -455,7 +464,19 @@ def _care(words: list[str], kind: str, sender: str, language: str) -> Reply:
     body = _care_text(words)
     summary, urgent = care.summarize_report(body)
     store.add_patient_report(patient.id, body, summary, urgent)
-    return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care")
+    return _report_reply(sender, urgent, language)
+
+
+def _report_reply(sender: str, urgent: bool, language: str) -> Reply:
+    """The fixed reply to a patient note. Danger words: tell the patient to get emergency care now and
+    text the family contacts, because nobody may be watching the clinic dashboard (at night, say)."""
+    if not urgent:
+        return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care")
+    outbox = []
+    for contact in store.family_of(sender):
+        c = countries.from_number(contact)
+        outbox.append((contact, f"{message('family_urgent', c.lang if c else language)} {sender}"))
+    return Reply(sms.fit(message("care_urgent", language), settings.max_segments), language, "care", outbox)
 
 
 def _chat(text: str, sender: str, language: str) -> Reply | None:
@@ -470,13 +491,14 @@ def _chat(text: str, sender: str, language: str) -> Reply | None:
         return None
     trend = care.trend_of(text)
     if trend is not None:
+        # "worse" is flagged for the clinic, but it is not an emergency by itself.
         store.add_patient_report(patient.id, text[:480], f"Patient says: {trend}.", trend == "worse", "trend")
-    else:
-        note = care.read(text)
-        if note is None:
-            return None
-        store.add_patient_report(patient.id, text, note.summary, note.urgent, "chat")
-    return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care")
+        return _report_reply(sender, False, language)
+    note = care.read(text)
+    if note is None:
+        return None
+    store.add_patient_report(patient.id, text, note.summary, note.urgent, "chat")
+    return _report_reply(sender, note.urgent, language)
 
 
 def confirm_dose(dose_id: int) -> None:
