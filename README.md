@@ -191,11 +191,11 @@ What we learned on Twilio's newer free "Limited trial":
 - Twilio has no Lao text-to-speech voice, so Lao speakers hear Thai (mutually intelligible for most Lao speakers); languages outside the 17 supported voices receive an SMS medicine reminder instead of a phone call.
 - State is stored in a single SQLite file (`GHOST_DB`), which fits a single-instance deployment with a mounted disk rather than multi-replica horizontal scaling.
 - Health answers currently pull from Wikipedia rather than a dedicated clinical reference; every health answer appends *"see a health worker"* and is informational only, not medical advice.
-- A patient report waits until someone opens the dashboard: there is no push alert to the clinician yet. Urgent words only move a report to the top with a red flag; Ghost Signal does not triage or judge how serious something is, and the word lists (English, plus starter lists for Arabic and Lao) miss many ways of saying things, so a clinician must still read every report. The patient file shows messages and reports, not a full medical history. The next visit is typed in by the clinic, not read from a hospital system.
+- The clinic is texted when a patient note arrives only if `GHOST_CLINIC_ALERT_NUMBERS` is set and Twilio can send SMS (on a Twilio trial, only verified numbers); otherwise a report waits until someone opens the dashboard. The alert names the patient and says urgent or not; it never repeats the patient's words. Urgent words only move a report to the top with a red flag; Ghost Signal does not triage or judge how serious something is, and the word lists (English, plus starter lists for Arabic and Lao) miss many ways of saying things, so a clinician must still read every report. The patient file shows messages and reports, not a full medical history. The next visit is typed in by the clinic, not read from a hospital system.
 - Real SMS and voice delivery require a configured Twilio number and public HTTPS URL; without them, the web simulator demonstrates the full workflow locally. On a Twilio trial, only verified numbers can be called or texted, so judges should use the simulator.
 
 **Next:**
-- Notify the clinician (SMS or email) when a new report arrives, and schedule the daily check-in instead of sending it by hand.
+- Email alerts to the clinician as well as SMS, and schedule the daily check-in instead of sending it by hand.
 - Native speaker review and a bigger symptom and danger word list for Arabic and Lao.
 - Add WHO / vetted public-health sources alongside Wikipedia for health queries.
 - Native speaker review of Lao, Arabic, and Tagalog phrasing with the `language-reviewer` Kiro agent.

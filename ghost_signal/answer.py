@@ -464,15 +464,32 @@ def _care(words: list[str], kind: str, sender: str, language: str) -> Reply:
     body = _care_text(words)
     summary, urgent = care.summarize_report(body)
     store.add_patient_report(patient.id, body, summary, urgent)
-    return _report_reply(sender, urgent, language)
+    return _report_reply(sender, urgent, language, patient)
 
 
-def _report_reply(sender: str, urgent: bool, language: str) -> Reply:
-    """The fixed reply to a patient note. Danger words: tell the patient to get emergency care now and
-    text the family contacts, because nobody may be watching the clinic dashboard (at night, say)."""
+CLINIC_ALERT = "Ghost Signal: new patient note from {name}. Open the care dashboard (Follow-up)."
+CLINIC_ALERT_URGENT = "Ghost Signal URGENT: {name} sent a note with danger words. Open the care dashboard now."
+
+
+def _clinic_alerts(patient: store.Patient, flagged: bool) -> list[tuple[str, str]]:
+    """SMS to the clinic's alert numbers (GHOST_CLINIC_ALERT_NUMBERS) when a patient note arrives.
+    Fixed text: it names the patient but never repeats the patient's words, so nothing is invented or leaked.
+    In the web simulator, with no numbers set, one line to 'web:clinic' shows what the clinic would receive."""
+    text = (CLINIC_ALERT_URGENT if flagged else CLINIC_ALERT).format(name=patient.name or "a patient")
+    numbers = sorted(settings.clinic_alert_numbers)
+    if not numbers and patient.number.startswith("web:"):
+        numbers = ["web:clinic"]
+    return [(n, text) for n in numbers if n != patient.number]
+
+
+def _report_reply(sender: str, urgent: bool, language: str,
+                  patient: store.Patient | None = None, flagged: bool | None = None) -> Reply:
+    """The fixed reply to a patient note. The clinic is texted at once (`flagged`: danger words or 'worse').
+    Danger words: tell the patient to get emergency care now and text the family contacts, because
+    nobody may be watching the clinic dashboard (at night, say)."""
+    outbox = _clinic_alerts(patient, urgent if flagged is None else flagged) if patient else []
     if not urgent:
-        return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care")
-    outbox = []
+        return Reply(sms.fit(message("care_report_saved", language), settings.max_segments), language, "care", outbox)
     for contact in store.family_of(sender):
         c = countries.from_number(contact)
         outbox.append((contact, f"{message('family_urgent', c.lang if c else language)} {sender}"))
@@ -493,12 +510,13 @@ def _chat(text: str, sender: str, language: str) -> Reply | None:
     if trend is not None:
         # "worse" is flagged for the clinic, but it is not an emergency by itself.
         store.add_patient_report(patient.id, text[:480], f"Patient says: {trend}.", trend == "worse", "trend")
-        return _report_reply(sender, False, language)
+        # BETTER / SAME are saved but do not text the clinic; WORSE does.
+        return _report_reply(sender, False, language, patient if trend == "worse" else None, flagged=True)
     note = care.read(text)
     if note is None:
         return None
     store.add_patient_report(patient.id, text, note.summary, note.urgent, "chat")
-    return _report_reply(sender, note.urgent, language)
+    return _report_reply(sender, note.urgent, language, patient)
 
 
 def confirm_dose(dose_id: int) -> None:

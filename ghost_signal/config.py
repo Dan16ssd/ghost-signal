@@ -44,6 +44,10 @@ class Settings:
     # Clinic dashboard key. Set -> the dashboard needs it and may add real phone numbers.
     # Empty -> demo mode: only the simulator phone can be a patient.
     provider_key: str = os.getenv("GHOST_PROVIDER_KEY", "")
+    # Clinic phones that get an SMS the moment a patient sends a note, e.g. "+201001234567,+201112223334".
+    # The SMS names the patient and says whether it is urgent; it never repeats the patient's words.
+    clinic_alert_numbers: frozenset[str] = frozenset(
+        n.strip().replace(" ", "") for n in os.getenv("GHOST_CLINIC_ALERT_NUMBERS", "").split(",") if n.strip())
     # State (opt-outs, limits, reminders)
     db_path: str = os.getenv("GHOST_DB", "ghost_signal.db")
     # Twilio
