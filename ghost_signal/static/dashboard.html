@@ -87,11 +87,11 @@
   .cal .d.today { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 800; }
   .cal .d.visit { background: var(--accent-strong); color: var(--on-accent); font-weight: 800; }
   .patient-list { display: grid; gap: 4px; padding: 6px 12px 14px; }
-  .patient-item { width: 100%; display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 12px; text-align: left; border: 1px solid transparent; border-radius: 14px; padding: 10px; background: transparent; color: inherit; }
+  .patient-item { width: 100%; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 10px; text-align: left; min-width: 0; border: 1px solid transparent; border-radius: 14px; padding: 10px; background: transparent; color: inherit; }
   .patient-item:hover { background: var(--surface-2); } .patient-item.active { background: var(--accent-soft); border-color: var(--accent-line); }
   .avatar { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; }
   .patient-item b, .patient-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .patient-item small { color: var(--muted); }
-  .mini-rate { font-weight: 800; color: var(--accent-ink); }
+  .patient-item > div { min-width: 0; } .patient-item small { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; white-space: normal; } .patient-list { overflow: hidden; } .mini-rate { font-weight: 800; color: var(--accent-ink); }
   .empty { padding: 30px 22px; text-align: center; color: var(--muted); } .empty .big { display: block; width: 36px; height: 36px; margin: 0 auto 10px; color: var(--accent); }
   .people { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
   .side { position: sticky; top: 14px; }
@@ -132,7 +132,7 @@
   .lock { display: flex; gap: 8px; align-items: center; min-height: 44px; color: var(--muted); font-size: 13px; cursor: pointer; } .lock input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent-strong); }
 
   /* ---- Streak calendar ---- */
-  .heat-wrap { overflow-x: auto; padding-bottom: 4px; } svg.heat { display: block; min-width: 560px; width: 100%; height: auto; }
+  .heat-wrap { overflow-x: auto; padding-bottom: 4px; } svg.heat { display: block; width: 100%; max-width: 620px; height: auto; }
   .heat rect.c { fill: var(--h0); } .heat rect.full { fill: var(--h-full); } .heat rect.mixed { fill: var(--h-mixed); } .heat rect.miss { fill: var(--h-miss); } .heat rect.today { stroke: var(--text); stroke-width: 1.6; }
   .streaks { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .streak { padding: 8px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); } .streak b { font-size: 20px; letter-spacing: -.02em; } .streak small { color: var(--muted); margin-left: 4px; }
@@ -181,10 +181,12 @@
   .sm-only { display: none; }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  @media (max-width: 1000px) { .topbar { grid-template-columns: 1fr auto; } .nav { grid-column: 1 / -1; grid-row: 2; overflow-x: auto; } .ov-grid, .people { grid-template-columns: minmax(0, 1fr); } .side { position: static; } .kpis { grid-template-columns: 1fr 1fr; } .grid { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 620px) { .shell { padding: 0 14px 30px; } .status, .hide-sm { display: none; } .sm-only { display: inline; } .kpis { gap: 10px; } .kpi { padding: 14px; } .kpi b { font-size: 26px; } .fields { grid-template-columns: 1fr; } .field.full { grid-column: auto; }
+  @media (max-width: 1200px) { .topbar { grid-template-columns: 1fr auto; } .nav { grid-column: 1 / -1; grid-row: 2; overflow-x: auto; } }
+  @media (max-width: 1000px) { .ov-grid, .people { grid-template-columns: minmax(0, 1fr); } .side { position: static; } .kpis { grid-template-columns: 1fr 1fr; } .grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 620px) { .shell { padding: 0 14px 30px; } .topbar { gap: 8px; } .top-actions { gap: 6px; } .top-actions .btn { padding: 0 10px; } .brand { font-size: 16px; gap: 8px; } .avatar-top { width: 34px; height: 34px; } .status, .hide-sm { display: none; } .sm-only { display: inline; } .kpis { gap: 10px; } .kpi { padding: 14px; } .kpi b { font-size: 26px; } .fields { grid-template-columns: 1fr; } .field.full { grid-column: auto; }
     .med-editor { grid-template-columns: 1fr 1fr; } .med-editor .times { grid-column: 1 / -1; } .med-editor .looks { grid-template-columns: 1fr; } .detail-top { display: block; } .detail-actions { justify-content: start; margin-top: 14px; } .adherence { align-items: start; } .form-actions { align-items: stretch; flex-direction: column; } .auth input { width: 120px; } .form { padding: 8px 14px 20px; } }
   @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+  @media (max-width: 620px) { table.log thead { display: none; } table.log, table.log tbody { display: block; } table.log tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); } table.log td { padding: 0; border: 0; white-space: normal; } table.log tr:not(.said) td:first-child { flex: 1 1 100%; color: var(--muted); font-size: 12.5px; } table.log, .table-wrap { min-width: 0; max-width: 100%; } table.log tr.said td { flex: 1 1 100%; } }
   [data-theme="dark"] .badge { color: #1a0d02; }
 </style>
 </head>
@@ -421,7 +423,7 @@ function heatmap(days){
   ['Mon','Wed','Fri'].forEach((t,i)=>{s+=`<text x="0" y="${TY+(1+i*2)*S+C-2}">${t}</text>`});
   let lastMonth=-1,lastCol=-9;
   days.forEach((d,i)=>{const col=Math.floor((i+first)/7),row=(i+first)%7,dt=parseDay(d.date),mo=dt.getMonth();
-    if(mo!==lastMonth&&col-lastCol>=3){s+=`<text x="${LX+col*S}" y="11">${esc(dt.toLocaleDateString(undefined,{month:'short'}))}</text>`;lastCol=col}if(mo!==lastMonth)lastMonth=mo;
+    if(mo!==lastMonth&&col-lastCol>=3&&col<=cols-3){s+=`<text x="${LX+col*S}" y="11">${esc(dt.toLocaleDateString(undefined,{month:'short'}))}</text>`;lastCol=col}if(mo!==lastMonth)lastMonth=mo;
     const t=d.taken||0,m=d.missed||0,cls=!t&&!m?'':(m&&!t?'miss':(m?'mixed':'full')),isToday=i===days.length-1;
     s+=`<rect class="c ${cls} ${isToday?'today':''}" x="${LX+col*S}" y="${TY+row*S}" width="${C}" height="${C}" rx="3"><title>${esc(shortDay(d.date)+': '+t+' taken, '+m+' missed')}</title></rect>`});
   return s+'</svg>';
@@ -444,8 +446,9 @@ function filterCalls(list){return list.filter(c=>callFilter==='all'||(callFilter
 function renderCallChips(box,redraw){
   box.replaceChildren(...[['all','All'],['taken','Taken'],['missed','Missed']].map(([k,label])=>h('button',{type:'button',class:'chip-btn','aria-pressed':String(callFilter===k),on:{click:()=>{callFilter=k;render()}}},label)));
 }
+const callMax={one:12,all:25};
 function callTable(entries,showPatient){
-  const list=filterCalls(entries).sort((a,b)=>b.at-a.at);
+  const all=filterCalls(entries).sort((a,b)=>b.at-a.at),key=showPatient?'all':'one',list=all.slice(0,callMax[key]);
   if(!list.length)return h('div',{class:'empty'},entries.length?'No entries match this filter.':'No calls or texts logged yet. Entries appear when a reminder is sent.');
   const fmt=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
   const tbody=h('tbody');
@@ -455,7 +458,8 @@ function callTable(entries,showPatient){
     tbody.append(h('tr',{},h('td',{},fmt.format(new Date(c.at*1000))),showPatient?h('td',{},c.patient):null,h('td',{},c.medicine||'—'),h('td',{},h('span',{class:'evt '+kind},label)),h('td',{},btn)));
     if(said){sayRow=h('tr',{class:'said',hidden:true},h('td',{colspan:showPatient?5:4},h('b',{},'What the patient heard: '),said));tbody.append(sayRow)}
   });
-  return h('div',{class:'table-wrap'},h('table',{class:'log'},h('thead',{},h('tr',{},h('th',{scope:'col'},'Time'),showPatient?h('th',{scope:'col'},'Patient'):null,h('th',{scope:'col'},'Medicine'),h('th',{scope:'col'},'What happened'),h('th',{scope:'col'},'Words'))),tbody));
+  const more=all.length>list.length?h('button',{type:'button',class:'btn small',style:'margin-top:10px',on:{click:()=>{callMax[key]+=25;render()}}},'Show '+Math.min(25,all.length-list.length)+' more ('+(all.length-list.length)+' older)'):null;
+  return h('div',{},h('div',{class:'table-wrap'},h('table',{class:'log'},h('thead',{},h('tr',{},h('th',{scope:'col'},'Time'),showPatient?h('th',{scope:'col'},'Patient'):null,h('th',{scope:'col'},'Medicine'),h('th',{scope:'col'},'What happened'),h('th',{scope:'col'},'Words'))),tbody)),more);
 }
 function renderAllCalls(){
   const all=[];patients.forEach(p=>(p.calls||[]).forEach(c=>all.push({...c,patient:p.name})));
@@ -491,7 +495,7 @@ function renderDetail(){
   const timeline=p.timeline.length?p.timeline.map(t=>`<div class="tl ${t.who} ${t.urgent?'urgent':''}"><span class="who">${t.who==='clinic'?'Clinic':'Patient'}</span><div><p>${esc(t.text)}</p><small>${esc(stamp(t.at,p.tz))}${t.summary?' · '+esc(t.summary):''}</small></div></div>`).join(''):'<small style="color:var(--muted)">Nothing yet. Messages between the patient and the clinic appear here.</small>';const visitText=p.next_visit?stamp(p.next_visit,p.tz)+(p.next_visit*1000<Date.now()?' (past)':''):'No visit scheduled';
   const reports=p.reports.length?p.reports.map(r=>`<div class="report ${esc(r.status)} ${r.urgent&&r.status==='new'?'urgent':''}">${r.summary?`<div class="note">${esc(r.summary)}</div>`:''}<p>${esc(r.text)}</p><div class="report-foot"><span>${esc(stamp(r.at,p.tz))}${r.status==='new'?(r.urgent?' · <span class="tag urgent">Urgent</span>':' · <span class="tag new">Needs follow-up</span>'):' · Reviewed'}</span>${r.status==='new'?`<button class="btn" data-review="${r.id}" data-pid="${p.id}">Mark reviewed</button>`:''}</div></div>`).join(''):'<small style="color:var(--muted)">No patient reports yet. Patients send one by texting REPORT and what changed.</small>';
   $('#detail').innerHTML=`
-    <div class="detail-top"><div class="identity"><span class="avatar" aria-hidden="true">${esc(initials(p.name))}</span><div><h2>${esc(p.name)}</h2><p>${esc(p.number)} · ${esc(p.tz)}</p><div class="tags"><span class="tag">${esc(p.lang.toUpperCase())}</span><span class="tag">${esc(p.channel==='call'?'Phone calls':'SMS')}</span>${p.locked?'<span class="tag"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Clinic choice</span>':''}${p.stopped?'<span class="tag alert">STOPPED</span>':''}</div></div></div><div class="detail-actions"><button class="btn" id="test" type="button">Send test now</button><button class="btn danger" id="delete" type="button">Delete plan</button></div></div>
+    <div class="detail-top"><div class="identity"><span class="avatar" aria-hidden="true">${esc(initials(p.name))}</span><div><h2>${esc(p.name)}</h2><p>${esc(p.number)} · ${esc(p.tz)}</p><div class="tags"><span class="tag">${esc(p.lang.toUpperCase())}</span><span class="tag">${esc(p.channel==='call'?'Phone calls':'SMS')}</span>${p.locked?'<span class="tag"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Clinic choice</span>':''}${p.stopped?'<span class="tag alert">STOPPED</span>':''}</div></div></div><div class="detail-actions">${p.sample?'<span class="tag">Sample patient: invented, never called</span>':'<button class="btn" id="test" type="button">Send test now</button><button class="btn danger" id="delete" type="button">Delete plan</button>'}</div></div>
     <div class="grid"><div>
       <section class="section" aria-labelledby="streakTitle"><div class="section-head"><h2 id="streakTitle">Streak calendar</h2><span class="count">Last ${(p.days||[]).length} days</span></div><div class="streaks"><div class="streak"><b>${st.cur}</b><small>day streak</small></div><div class="streak"><b>${st.best}</b><small>Longest streak</small></div></div><div class="heat-wrap">${heatmap(p.days)}</div><div class="legend" style="margin-top:10px"><span><i class="l0"></i>No dose due</span><span><i class="lf"></i>All taken</span><span><i class="lm"></i>Some missed</span><span><i class="lx"></i>Missed</span><span>Outlined = today</span></div></section>
       <section class="section" aria-labelledby="callTitle"><div class="section-head"><h2 id="callTitle">Call log</h2><div class="chips" id="callChipsOne" role="group" aria-label="Filter call log"></div></div><div id="callsOne"></div><p class="fine">Calls are logged, not recorded: no audio is stored.</p></section>
@@ -504,7 +508,7 @@ function renderDetail(){
     </aside></div>`;
   renderPatientCalls();
   $('#editVisit').onclick=()=>{const box=$('#visitEdit');box.hidden=!box.hidden;if(!box.hidden){$('#visitInput').value=p.next_visit?localInput(p.next_visit,p.tz):'';$('#visitInput').focus()}};$('#saveVisit').onclick=()=>saveVisit($('#visitInput').value);$('#clearVisit').onclick=()=>saveVisit('');document.querySelectorAll('#detail [data-review]').forEach(b=>b.onclick=()=>reviewReport(Number(b.dataset.review),Number(b.dataset.pid)));
-  $('#checkin').onclick=checkIn;$('#msgForm').onsubmit=sendMessage;$('#test').onclick=testNow;$('#delete').onclick=removePlan;$('#insight').onclick=getInsight;document.querySelectorAll('[data-channel]').forEach(b=>b.onclick=()=>changeChannel(b.dataset.channel));$('#channelLock').onchange=()=>changeChannel(p.channel);
+  $('#checkin').onclick=checkIn;$('#msgForm').onsubmit=sendMessage;if($('#test'))$('#test').onclick=testNow;if($('#delete'))$('#delete').onclick=removePlan;$('#insight').onclick=getInsight;document.querySelectorAll('[data-channel]').forEach(b=>b.onclick=()=>changeChannel(b.dataset.channel));$('#channelLock').onchange=()=>changeChannel(p.channel);
 }
 async function sendMessage(e){e.preventDefault();const t=$('#msgText').value.trim();if(!t)return;try{selected=await api(`/api/provider/patients/${selected.id}/message`,{method:'POST',body:JSON.stringify({text:t})});replacePatient(selected);render();flash('Message sent to the patient.')}catch(err){flash(err.message)}}
 async function checkIn(){try{selected=await api(`/api/provider/patients/${selected.id}/checkin`,{method:'POST'});replacePatient(selected);render();flash('Check-in sent. The patient answers BETTER, SAME or WORSE, or texts a note.')}catch(err){flash(err.message)}}
