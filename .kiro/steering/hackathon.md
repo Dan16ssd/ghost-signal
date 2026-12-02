@@ -31,10 +31,10 @@ Every agent, hook, spec, and steering file we build here is evidence of Kiro use
 
 ## Secrets
 Secrets live only in `.env` (git-ignored). Keys in use:
-- `VULTR_API_KEY` - Vultr Serverless Inference model (`VULTR_MODEL`) for answers, translation and the adherence summary. Never for the clinic's prescription or a patient's words.
+- `VULTR_API_KEY` - Vultr Serverless Inference model (`VULTR_MODEL`) only to translate fixed messages and call scripts and to summarise adherence numbers; it never answers a question. Never for the clinic's prescription or a patient's words.
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` — real SMS and voice calls.
 - `PUBLIC_BASE_URL` — public HTTPS URL Twilio calls back (e.g. Render deployment URL).
-- `GHOST_CONTACT` — repo URL or email for Wikipedia User-Agent.
+- `GHOST_CLINIC_ALERT_NUMBERS` — comma-separated clinic phones texted when a patient note arrives (needs Twilio SMS).
 See `.env.example` for all settings.
 
 ## Judging criteria (design toward these)

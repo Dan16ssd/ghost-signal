@@ -59,3 +59,11 @@ Ghost Signal is a communication and record tool. It is never a doctor, diagnosis
 3. THE SYSTEM SHALL store only a report that the patient deliberately sends through `REPORT` or `CARE`; ordinary health questions remain outside the clinic record.
 4. THE SYSTEM SHALL not log report text or phone numbers. It SHALL not expose reports to another demo browser.
 5. STOP SHALL continue to stop all reminders. It does not erase clinic records; record retention is a clinic responsibility.
+## Requirement 6: Clinic alert and call log (added when the product narrowed to medicine care)
+**User Story:** As a clinician, I want a text when a patient sends a note and a record of every call, so that I can follow up and see what the patient heard.
+1. WHEN a patient note arrives (REPORT, CARE or a patient chat message) AND `GHOST_CLINIC_ALERT_NUMBERS` is set AND Twilio can send SMS THE SYSTEM SHALL text each listed number. The alert SHALL name the patient and say whether it is urgent, and SHALL NOT repeat the patient's words.
+2. WHERE no alert number is set THE note SHALL wait on the dashboard until a clinician opens it.
+3. THE SYSTEM SHALL keep a per-patient call log (table `call_log`) with every call and SMS placed, and whether it was answered, taken (the patient pressed 1) or missed, with the exact fixed words the patient heard.
+4. THE SYSTEM SHALL NOT record call audio.
+5. THE dashboard SHALL show the call log in the Call log tab and a 112-day streak calendar of doses taken per patient.
+6. THE SYSTEM SHALL NOT answer any patient question. A question gets the fixed HELP reply.

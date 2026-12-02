@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark light">
 <meta name="darkreader-lock">
 <meta name="theme-color" id="themeColor" content="#0a0b10">
-<title>Ghost Signal · Grandma's old phone just got an AI</title>
+<title>Ghost Signal · Medicine reminders for any phone</title>
 <script>
   try { var q = new URLSearchParams(location.search).get('theme'); document.documentElement.dataset.theme = (q === 'light' || q === 'dark') ? q : (localStorage.getItem('ghost-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')); } catch (e) { /* keep dark */ }
 </script>
@@ -190,13 +190,14 @@
   <div class="stage">
     <section class="intro">
       <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>Kiroween 2026 · Resurrection</p>
-      <h1>Grandma's old phone just got an <em>AI</em>.</h1>
-      <p class="sub">It calls her when it's time for medicine, in her language, and answers any question by SMS.
+      <h1>Grandma's old phone now <em>reminds her</em> to take her medicine.</h1>
+      <p class="sub">Made for older people with basic phones. It only reminds them to take their medicine, records whether they took it,
+        and passes their concerns to their doctor. It never answers medical questions.
         No app and no data plan. The phone here is a simulator; the real service uses plain calls and SMS.</p>
       <ul class="facts">
-        <li class="fact"><b>50+</b><span>languages</span></li>
-        <li class="fact"><b>93</b><span>countries</span></li>
+        <li class="fact"><b>Calls</b><span>and SMS</span></li>
         <li class="fact"><b>0</b><span>apps to install</span></li>
+        <li class="fact"><b>0</b><span>medical answers</span></li>
       </ul>
 
       <div class="try">
@@ -224,9 +225,8 @@
         </div>
 
         <div class="tabs" role="tablist" aria-label="What to try">
-          <button class="tab" type="button" role="tab" id="t-meds" aria-controls="p-meds" aria-selected="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>Medicine calls</button>
-          <button class="tab" type="button" role="tab" id="t-ask" aria-controls="p-ask" aria-selected="false" tabindex="-1"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>Ask by SMS</button>
-          <button class="tab" type="button" role="tab" id="t-more" aria-controls="p-more" aria-selected="false" tabindex="-1"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>Weather &amp; money</button>
+          <button class="tab" type="button" role="tab" id="t-meds" aria-controls="p-meds" aria-selected="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>Medicine</button>
+          <button class="tab" type="button" role="tab" id="t-care" aria-controls="p-care" aria-selected="false" tabindex="-1"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Care</button>
         </div>
 
         <div class="tabpanel" role="tabpanel" id="p-meds" aria-labelledby="t-meds">
@@ -239,29 +239,19 @@
             <button type="button" data-ex="MEDS in 1 min दवा" data-country="IN"><span class="cc" aria-hidden="true">IN</span>हिन्दी</button>
             <button type="button" data-ex="MEDS in 1 min gamot sa presyon" data-country="PH"><span class="cc" aria-hidden="true">PH</span>Tagalog</button>
           </div>
-        </div>
-        <div class="tabpanel" role="tabpanel" id="p-ask" aria-labelledby="t-ask" hidden>
-          <p class="panel-note">Answers come from trusted sources, in the language you ask in.</p>
-          <div class="examples" aria-label="Question examples">
-            <button type="button" data-ex="How do I treat dengue fever?">Dengue fever</button>
-            <button type="button" data-ex="ما هي أعراض السكري؟" data-country="EG"><span class="cc" aria-hidden="true">EG</span>أعراض السكري</button>
-            <button type="button" data-ex="ໄຂ້ຍຸງລາຍ ແມ່ນຫຍັງ" data-country="LA"><span class="cc" aria-hidden="true">LA</span>ໄຂ້ຍຸງລາຍ</button>
-            <button type="button" data-ex="Dalili za malaria ni zipi?" data-country="KE"><span class="cc" aria-hidden="true">KE</span>Dalili za malaria</button>
-            <button type="button" data-ex="डेंगू के लक्षण क्या हैं?" data-country="IN"><span class="cc" aria-hidden="true">IN</span>डेंगू के लक्षण</button>
-            <button type="button" data-ex="¿Cómo se previene el cólera?" data-country="MX"><span class="cc" aria-hidden="true">MX</span>¿Cólera?</button>
-          </div>
-        </div>
-        <div class="tabpanel" role="tabpanel" id="p-more" aria-labelledby="t-more" hidden>
-          <p class="panel-note">Weather, local exchange rates, reminders, and the commands that control the ghost.</p>
-          <div class="examples" aria-label="Other examples">
-            <button type="button" data-ex="WEATHER Vientiane">WEATHER Vientiane</button>
-            <button type="button" data-ex="ອາກາດ ຫຼວງພະບາງ" data-country="LA"><span class="cc" aria-hidden="true">LA</span>ອາກາດ ຫຼວງພະບາງ</button>
-            <button type="button" data-ex="RATE">RATE (local money)</button>
-            <button type="button" data-ex="RATE" data-country="NG"><span class="cc" aria-hidden="true">NG</span>RATE</button>
-            <button type="button" data-ex="REMIND in 1 min drink water">REMIND in 1 min</button>
+          <div class="examples" aria-label="Medicine commands">
+            <button type="button" data-ex="MEDS LIST">MEDS LIST</button>
             <button type="button" data-ex="MEDS SMS">MEDS SMS (texts, not calls)</button>
             <button type="button" data-ex="STOP">STOP</button>
             <button type="button" data-ex="START">START</button>
+          </div>
+        </div>
+        <div class="tabpanel" role="tabpanel" id="p-care" aria-labelledby="t-care" hidden>
+          <p class="panel-note">Tell the clinic how you feel. The note goes to the doctor; Ghost Signal never diagnoses.</p>
+          <div class="examples" aria-label="Care examples">
+            <button type="button" data-ex="NEXT VISIT">NEXT VISIT</button>
+            <button type="button" data-ex="REPORT my feet are swollen">REPORT my feet are swollen</button>
+            <button type="button" data-ex="WORSE">WORSE</button>
           </div>
         </div>
       </div>
@@ -283,7 +273,7 @@
           <div class="bar"><span>▂▄▆ GHOST SIGNAL</span><span id="clock"></span><span>▮▮▮</span></div>
           <div class="log" id="log" aria-live="polite"></div>
           <form class="compose" id="form">
-            <input id="text" dir="auto" maxlength="480" placeholder="Type a question..." autocomplete="off" aria-label="Message">
+            <input id="text" dir="auto" maxlength="480" placeholder="Type a message..." autocomplete="off" aria-label="Message">
           </form>
         </div>
         <div class="softkeys">
@@ -297,9 +287,7 @@
     </div>
   </div>
 
-  <footer>Answers come from Wikipedia, Open-Meteo and ExchangeRate-API. Made for older people with basic phones; filmed in Laos;
-    works in 50+ languages. Your phone number tells it your country, so RATE shows your money.
-    For health questions, always see a health worker.</footer>
+  <footer>Made for older people with basic phones. Ghost Signal reminds, records and passes concerns to the doctor. It never answers medical questions or replaces a health worker.</footer>
 </div>
 <svg class="ico ghost" viewBox="0 0 24 24" aria-hidden="true" focusable="false" id="ghost"><path d="M12 2a8 8 0 0 0-8 8v11l2.7-1.8L9.3 21l2.7-1.8 2.7 1.8 2.6-1.8L20 21V10a8 8 0 0 0-8-8z"/><path d="M9 10h.01M15 10h.01"/></svg>
 
@@ -348,31 +336,27 @@
   const guide = document.getElementById('guide');
   const ghost = document.getElementById('ghost');
   const HINTS = {
-    answer: 'The ghost found it. Real phones get this as plain SMS, source included.',
-    not_found: 'Nothing trusted came back from the crypt. Try fewer words, or another language.',
     error: 'A spirit tripped over a cable. Try again in a moment.',
-    rate_limited: 'Twenty questions an hour per phone keeps the lights on. Come back later.',
-    weather: 'Try WEATHER and any city, in Lao or Arabic too.',
-    rate: 'Change "Texting from" and RATE answers in that country’s money.',
-    remind: 'Reminders arrive as a new SMS at that time, in your local time zone.',
+    rate_limited: 'Twenty messages an hour per phone keeps the lights on. Come back later.',
     meds: 'The phone will ring at that time every day. Press 1 to say the medicine is taken.',
     family: 'Family alerts start after they reply YES. Only your own phone is ever called.',
+    care: 'Your note goes to the clinic. Without a clinic record the phone says so.',
     stop: 'You are unsubscribed. Send START to bring the ghost back.',
-    start: 'The ghost is back. Ask anything.',
+    start: 'The ghost is back. Send MEDS to set a medicine reminder.',
     help: 'Tip: tap the keypad like an old phone, or just type.',
   };
   // The phone's clock and screen follow the "Texting from" country: its local time and language.
   const UI = {
-    en: { greet: '👻 A ghost is listening. Text a question, or HELP for commands.', type: 'Type a question...', help: 'Help', clear: '⌫ Clear', send: 'Send' },
-    lo: { greet: '👻 ຜີກຳລັງຟັງຢູ່. ສົ່ງຄຳຖາມ ຫຼື HELP ເພື່ອເບິ່ງຄຳສັ່ງ.', type: 'ພິມຄຳຖາມ...', help: 'ຊ່ວຍ', clear: '⌫ ລຶບ', send: 'ສົ່ງ' },
-    ar: { greet: '👻 شبح يستمع. أرسل سؤالك، أو HELP لمعرفة الأوامر.', type: 'اكتب سؤالك...', help: 'مساعدة', clear: '⌫ مسح', send: 'إرسال' },
-    tl: { greet: '👻 May multong nakikinig. Mag-text ng tanong, o HELP para sa mga utos.', type: 'Mag-type ng tanong...', help: 'Tulong', clear: '⌫ Burahin', send: 'Ipadala' },
-    sw: { greet: '👻 Mzimu unasikiliza. Tuma swali, au HELP kwa amri.', type: 'Andika swali...', help: 'Msaada', clear: '⌫ Futa', send: 'Tuma' },
-    hi: { greet: '👻 एक भूत सुन रहा है। सवाल भेजें, या आदेशों के लिए HELP भेजें।', type: 'सवाल लिखें...', help: 'मदद', clear: '⌫ मिटाएँ', send: 'भेजें' },
-    bn: { greet: '👻 একটি ভূত শুনছে। প্রশ্ন পাঠান, অথবা কমান্ডের জন্য HELP পাঠান।', type: 'প্রশ্ন লিখুন...', help: 'সাহায্য', clear: '⌫ মুছুন', send: 'পাঠান' },
-    es: { greet: '👻 Un fantasma escucha. Envía una pregunta, o HELP para ver los comandos.', type: 'Escribe una pregunta...', help: 'Ayuda', clear: '⌫ Borrar', send: 'Enviar' },
-    pt: { greet: '👻 Um fantasma está ouvindo. Mande uma pergunta, ou HELP para ver os comandos.', type: 'Escreva uma pergunta...', help: 'Ajuda', clear: '⌫ Apagar', send: 'Enviar' },
-    id: { greet: '👻 Hantu sedang mendengar. Kirim pertanyaan, atau HELP untuk perintah.', type: 'Ketik pertanyaan...', help: 'Bantuan', clear: '⌫ Hapus', send: 'Kirim' },
+    en: { greet: '👻 A ghost is listening. Text MEDS for a reminder, or HELP for commands.', type: 'Type a message...', help: 'Help', clear: '⌫ Clear', send: 'Send' },
+    lo: { greet: '👻 ຜີກຳລັງຟັງຢູ່. ສົ່ງ MEDS ເພື່ອຕັ້ງເຕືອນກິນຢາ ຫຼື HELP ເພື່ອເບິ່ງຄຳສັ່ງ.', type: 'ພິມຂໍ້ຄວາມ...', help: 'ຊ່ວຍ', clear: '⌫ ລຶບ', send: 'ສົ່ງ' },
+    ar: { greet: '👻 شبح يستمع. أرسل MEDS لتذكير الدواء، أو HELP لمعرفة الأوامر.', type: 'اكتب رسالتك...', help: 'مساعدة', clear: '⌫ مسح', send: 'إرسال' },
+    tl: { greet: '👻 May multong nakikinig. Mag-text ng MEDS para sa paalala ng gamot, o HELP para sa mga utos.', type: 'Mag-type ng mensahe...', help: 'Tulong', clear: '⌫ Burahin', send: 'Ipadala' },
+    sw: { greet: '👻 Mzimu unasikiliza. Tuma MEDS kwa ukumbusho wa dawa, au HELP kwa amri.', type: 'Andika ujumbe...', help: 'Msaada', clear: '⌫ Futa', send: 'Tuma' },
+    hi: { greet: '👻 एक भूत सुन रहा है। दवा याद दिलाने के लिए MEDS भेजें, या आदेशों के लिए HELP भेजें।', type: 'संदेश लिखें...', help: 'मदद', clear: '⌫ मिटाएँ', send: 'भेजें' },
+    bn: { greet: '👻 একটি ভূত শুনছে। ওষুধের মনে করিয়ে দিতে MEDS পাঠান, অথবা কমান্ডের জন্য HELP পাঠান।', type: 'বার্তা লিখুন...', help: 'সাহায্য', clear: '⌫ মুছুন', send: 'পাঠান' },
+    es: { greet: '👻 Un fantasma escucha. Envía MEDS para un recordatorio de medicina, o HELP para ver los comandos.', type: 'Escribe un mensaje...', help: 'Ayuda', clear: '⌫ Borrar', send: 'Enviar' },
+    pt: { greet: '👻 Um fantasma está ouvindo. Mande MEDS para um lembrete de remédio, ou HELP para ver os comandos.', type: 'Escreva uma mensagem...', help: 'Ajuda', clear: '⌫ Apagar', send: 'Enviar' },
+    id: { greet: '👻 Hantu sedang mendengar. Kirim MEDS untuk pengingat obat, atau HELP untuk perintah.', type: 'Ketik pesan...', help: 'Bantuan', clear: '⌫ Hapus', send: 'Kirim' },
   };
   let phoneTz;  // undefined = this computer's own time zone ("Anywhere")
   let greeting = null;
@@ -451,7 +435,7 @@
       const r = await fetch('/api/real-call', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ number: document.getElementById('realnum').value }) });
       const data = await r.json();
-      msg.textContent = r.ok ? '✅ ' + data.reply + ' (answer, then press 1)' : '⛔ ' + (data.detail || 'Not allowed');
+      msg.textContent = r.ok ? '✅ ' + data.reply + ' (pick up, then press 1)' : '⛔ ' + (data.detail || 'Not allowed');
     } catch (err) { msg.textContent = 'No signal. Try again.'; }
   });
   document.getElementById('send').addEventListener('click', () => send(input.value));
@@ -561,7 +545,7 @@
     try {
       const r = await fetch('/api/inbox');
       const data = await r.json();
-      for (const m of data.messages) { add(m, 'them', 'new SMS'); guide.textContent = '⏰ A reminder just arrived.'; }
+      for (const m of data.messages) { add(m, 'them', 'new SMS'); guide.textContent = '⏰ A message just arrived.'; }
       for (const c of data.calls || []) ring(c);
     } catch (e) { /* offline: try again next tick */ }
   }, 15000);

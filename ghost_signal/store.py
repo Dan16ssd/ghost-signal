@@ -1,8 +1,7 @@
-"""Small SQLite store: opt-outs, rate limits, duplicate messages, daily AI budget, reminders.
+"""Small SQLite store: opt-outs, rate limits, duplicate messages, daily AI budget, medicine plans, patients.
 
 One file (GHOST_DB, default ghost_signal.db) so state survives a restart.
-Message texts are never stored, except the words of a reminder the person asked us to keep and a
-REPORT a patient sent to their own clinic (patient_reports; never logged).
+Message texts are never stored, except a REPORT a patient sent to their own clinic (patient_reports; never logged).
 """
 
 from __future__ import annotations
@@ -24,12 +23,6 @@ CREATE TABLE IF NOT EXISTS hits (number TEXT NOT NULL, at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS hits_number ON hits (number, at);
 CREATE TABLE IF NOT EXISTS usage (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL,
                                   PRIMARY KEY (day, kind));
-CREATE TABLE IF NOT EXISTS reminders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    number TEXT NOT NULL, due REAL NOT NULL, what TEXT NOT NULL, lang TEXT NOT NULL,
-    label TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'waiting', created REAL NOT NULL
-);
-CREATE INDEX IF NOT EXISTS reminders_due ON reminders (state, due);
 CREATE TABLE IF NOT EXISTS meds (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     number TEXT NOT NULL, times TEXT NOT NULL, what TEXT NOT NULL, spoken TEXT NOT NULL,
@@ -64,6 +57,13 @@ CREATE TABLE IF NOT EXISTS clinic_messages (
 CREATE TABLE IF NOT EXISTS webmsg (
     id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL, text TEXT NOT NULL, at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS call_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER, med_id INTEGER, dose_id INTEGER,
+    at REAL NOT NULL, channel TEXT NOT NULL, event TEXT NOT NULL, medicine TEXT NOT NULL DEFAULT '',
+    said TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS call_log_patient ON call_log (patient_id, at DESC);
 """
 
 # Columns added after the first release: (table, column, definition). Old files get them on open.
@@ -112,7 +112,6 @@ def _run(sql: str, args: tuple = ()) -> list[tuple]:
 
 def opt_out(number: str) -> None:
     _run("INSERT OR REPLACE INTO optout VALUES (?, ?)", (number, time.time()))
-    _run("UPDATE reminders SET state = 'cancelled' WHERE number = ? AND state = 'waiting'", (number,))
     _run("UPDATE meds SET active = 0 WHERE number = ?", (number,))
     _run("UPDATE doses SET state = 'cancelled' WHERE state = 'waiting' AND med_id IN "
          "(SELECT id FROM meds WHERE number = ?)", (number,))
@@ -170,70 +169,10 @@ def count(kind: str) -> None:
     )
 
 
-# --- Reminders ----------------------------------------------------------------
-
-
-@dataclass
-class Reminder:
-    id: int
-    number: str
-    due: float  # unix time
-    what: str
-    lang: str
-    label: str  # due time as the person reads it, e.g. "Fri 28 Nov 20:00"
-
-
-def add_reminder(number: str, due: float, what: str, lang: str, label: str) -> int:
-    with _lock:
-        cur = _conn().execute(
-            "INSERT INTO reminders (number, due, what, lang, label, created) VALUES (?, ?, ?, ?, ?, ?)",
-            (number, due, what, lang, label, time.time()),
-        )
-        return int(cur.lastrowid)
-
-
-def _reminders(sql: str, args: tuple) -> list[Reminder]:
-    return [Reminder(*row) for row in _run(f"SELECT id, number, due, what, lang, label FROM reminders {sql}", args)]
-
-
-def waiting(number: str) -> list[Reminder]:
-    return _reminders("WHERE number = ? AND state = 'waiting' ORDER BY due", (number,))
-
-
-def cancel_reminder(number: str, position: int) -> Reminder | None:
-    """Cancel the n-th waiting reminder (1-based, as shown by REMIND LIST)."""
-    items = waiting(number)
-    if not 1 <= position <= len(items):
-        return None
-    r = items[position - 1]
-    _run("UPDATE reminders SET state = 'cancelled' WHERE id = ?", (r.id,))
-    return r
-
-
-def due_reminders(now: float | None = None) -> list[Reminder]:
-    now = time.time() if now is None else now
-    return _reminders("WHERE state = 'waiting' AND due <= ? ORDER BY due", (now,))
-
-
-def mark(reminder_id: int, state: str) -> None:
-    _run("UPDATE reminders SET state = ? WHERE id = ?", (state, reminder_id))
-
-
-def inbox(number: str) -> list[Reminder]:
-    """Reminders delivered to a web simulator visitor (they have no phone to text)."""
-    items = _reminders("WHERE number = ? AND state = 'inbox' ORDER BY due", (number,))
-    for r in items:
-        mark(r.id, "sent")
-    return items
-
-
 def stats() -> dict:
-    (waiting_n,) = _run("SELECT COUNT(*) FROM reminders WHERE state = 'waiting'")[0]
     return {
-        "questions_today": used_today("question"),
         "ai_calls_today": used_today("ai"),
         "ai_budget_per_day": settings.max_ai_calls_per_day,
-        "reminders_waiting": waiting_n,
     }
 
 
@@ -508,6 +447,7 @@ def delete_patient(patient_id: int) -> None:
         stop_med(m.id)
     _run("DELETE FROM patient_reports WHERE patient_id = ?", (patient_id,))
     _run("DELETE FROM clinic_messages WHERE patient_id = ?", (patient_id,))
+    _run("DELETE FROM call_log WHERE patient_id = ?", (patient_id,))
     _run("DELETE FROM patients WHERE id = ?", (patient_id,))
 
 
@@ -534,6 +474,24 @@ def next_dose(med_id: int) -> Dose | None:
     rows = _run(f"SELECT {_DOSE_COLS} FROM doses WHERE med_id = ? AND state = 'waiting' ORDER BY due LIMIT 1",
                 (med_id,))
     return Dose(*rows[0]) if rows else None
+
+
+def log_call(med_id: int, dose_id: int, channel: str, event: str, said: str = "") -> None:
+    """One line in the patient's call log: what Ghost Signal did and when (channel: call | sms | simulator | -;
+    event: placed | failed | answered | sent | taken | missed). `said` is the fixed text the patient was given.
+    Audio is never recorded. Only patients with a clinic record get a log."""
+    rows = _run("SELECT patient_id, what FROM meds WHERE id = ?", (med_id,))
+    if not rows or rows[0][0] is None:
+        return
+    _run("INSERT INTO call_log (patient_id, med_id, dose_id, at, channel, event, medicine, said) "
+         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+         (rows[0][0], med_id, dose_id, time.time(), channel, event, rows[0][1][:80], said[:600]))
+
+
+def calls_of(patient_id: int, limit: int = 100) -> list[tuple[float, str, str, str, str]]:
+    """(at, channel, event, medicine, said) newest first."""
+    return _run("SELECT at, channel, event, medicine, said FROM call_log WHERE patient_id = ? "
+                "ORDER BY at DESC, id DESC LIMIT ?", (patient_id, limit))
 
 
 def history(patient_id: int, since: float) -> list[tuple[float, str, str]]:

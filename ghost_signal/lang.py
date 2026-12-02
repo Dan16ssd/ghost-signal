@@ -76,10 +76,6 @@ LATIN_WORDS = {
 # Languages whose replies fit the cheap GSM-7 SMS alphabet (160 chars).
 GSM_LANGS = {"en", "sw", "id", "tl", "ms"}
 
-# Local currency used when someone asks for rates without naming one
-# and we don't know their country from the phone number.
-LOCAL_CURRENCY = {"lo": "LAK", "ar": "EGP", "th": "THB"}
-
 
 def _in(code: str, c: str) -> bool:
     o = ord(c)
@@ -131,19 +127,10 @@ def detect(text: str, hint: str | None = None) -> str:
 
 MESSAGES = {
     "en": {
-        "help": "GHOST SIGNAL: text any question for a short answer with its source. "
-        "WEATHER <city>. RATE <currency>. REMIND 8pm <what>. MEDS 8am <pill> = daily call. STOP ends texts, START resumes.",
-        "not_found": "The ghosts searched every tomb and found no trusted answer. Try fewer, simpler words, or send HELP.",
+        "help": "GHOST SIGNAL reminds you to take your medicine. MEDS 8am <pill> = a call every day. MEDS LIST shows them. "
+        "Reply 1 when taken. MEDS FAMILY <number> tells family if you miss one. NEXT VISIT. REPORT <what changed>. STOP ends texts, START resumes.",
         "error": "Boo! A spirit tripped over a cable. Please try again in a minute.",
-        "rate_limited": "Even ghosts need rest: too many questions this hour. Please try again later.",
-        "no_city": "Send WEATHER and a city, for example: WEATHER Vientiane",
-        "reminder_set": "Reminder saved. I will text you on",
-        "reminder_bad": "I could not read the time. Try: REMIND 8pm take medicine, or REMIND in 2 hours call mum",
-        "reminder_none": "No reminders waiting. Try: REMIND 8pm take medicine",
-        "reminder_list": "Your reminders (REMIND DEL <number> deletes one):",
-        "reminder_deleted": "Reminder deleted:",
-        "reminder_full": "You have the most reminders allowed. Send REMIND LIST, then REMIND DEL <number>.",
-        "reminder_due": "REMINDER:",
+        "rate_limited": "Even ghosts need rest: too many messages this hour. Please try again later.",
         "stopped": "You will get no more texts from Ghost Signal. Send START to come back.",
         "started": "Welcome back! The ghosts are listening again. Send HELP for commands.",
         "meds_set": "Medicine calls set. I will call you every day at",
@@ -178,19 +165,9 @@ MESSAGES = {
         "care_report_saved": "Your note was sent to your clinic. Ghost Signal cannot diagnose or change medicine. If this feels urgent or severe, seek emergency care now.",
     },
     "lo": {
-        "help": "GHOST SIGNAL: ສົ່ງຄຳຖາມ ຮັບຄຳຕອບສັ້ນໆ. "
-        "ອາກາດ <ເມືອງ>. ອັດຕາ <ເງິນ>. ເຕືອນ 8pm <ເລື່ອງ>. MEDS 8am <ຢາ>. STOP/START",
-        "not_found": "ຂໍອະໄພ, ບໍ່ພົບຄຳຕອບທີ່ເຊື່ອຖືໄດ້. ລອງໃຊ້ຄຳສັບທີ່ງ່າຍກວ່ານີ້.",
+        "help": "GHOST SIGNAL ເຕືອນກິນຢາ. MEDS 8am <ຢາ> = ໂທທຸກມື້. MEDS LIST. ກິນແລ້ວຕອບ 1. NEXT VISIT. REPORT <ອາການ>. STOP/START",
         "error": "ຂໍອະໄພ, ລະບົບຂັດຂ້ອງຊົ່ວຄາວ. ກະລຸນາລອງໃໝ່.",
         "rate_limited": "ຖາມຫຼາຍເກີນໄປໃນຊົ່ວໂມງນີ້. ກະລຸນາລອງໃໝ່ພາຍຫຼັງ.",
-        "no_city": "ສົ່ງ ອາກາດ ແລະ ຊື່ເມືອງ, ຕົວຢ່າງ: ອາກາດ ວຽງຈັນ",
-        "reminder_set": "ບັນທຶກການເຕືອນແລ້ວ. ຈະສົ່ງຫາທ່ານ",
-        "reminder_bad": "ອ່ານເວລາບໍ່ໄດ້. ລອງ: ເຕືອນ 8pm ກິນຢາ",
-        "reminder_none": "ບໍ່ມີການເຕືອນ. ລອງ: ເຕືອນ 8pm ກິນຢາ",
-        "reminder_list": "ການເຕືອນຂອງທ່ານ (REMIND DEL <ເລກ> ເພື່ອລຶບ):",
-        "reminder_deleted": "ລຶບການເຕືອນແລ້ວ:",
-        "reminder_full": "ການເຕືອນເຕັມແລ້ວ. ສົ່ງ REMIND LIST ແລ້ວ REMIND DEL <ເລກ>.",
-        "reminder_due": "ແຈ້ງເຕືອນ:",
         "stopped": "ທ່ານຈະບໍ່ໄດ້ຮັບຂໍ້ຄວາມອີກ. ສົ່ງ START ເພື່ອກັບມາ.",
         "started": "ຍິນດີຕ້ອນຮັບກັບມາ! ສົ່ງ HELP ເພື່ອເບິ່ງຄຳສັ່ງ.",
         "meds_set": "ຕັ້ງໂທເຕືອນກິນຢາແລ້ວ. ຈະໂທຫາທ່ານທຸກມື້ເວລາ",
@@ -225,19 +202,9 @@ MESSAGES = {
         "care_report_saved": "ສົ່ງຂໍ້ຄວາມຂອງທ່ານຫາຄລີນິກແລ້ວ. Ghost Signal ບໍ່ສາມາດບອກພະຍາດ ຫຼື ປ່ຽນຢາ. ຖ້າອາການດ່ວນ ຫຼື ຮຸນແຮງ, ກະລຸນາໄປຫາການຮັກສາສຸກເສີນທັນທີ.",
     },
     "ar": {
-        "help": "GHOST SIGNAL: أرسل سؤالك لتصلك إجابة قصيرة. "
-        "طقس <مدينة>. سعر <عملة>. ذكرني <وقت> <أمر>. MEDS 8am <دواء>. STOP/START",
-        "not_found": "عذراً، لم أجد إجابة موثوقة. جرّب كلمات أقل أو أبسط.",
+        "help": "GHOST SIGNAL يذكّرك بدوائك. MEDS 8am <دواء> = اتصال يومي. MEDS LIST. أرسل 1 بعد أخذه. NEXT VISIT. REPORT <ما تغيّر>. STOP/START",
         "error": "عذراً، الخدمة متوقفة مؤقتاً. حاول مرة أخرى بعد دقيقة.",
         "rate_limited": "أسئلة كثيرة في هذه الساعة. حاول لاحقاً.",
-        "no_city": "أرسل طقس واسم المدينة، مثال: طقس القاهرة",
-        "reminder_set": "تم حفظ التذكير. سأرسل لك في",
-        "reminder_bad": "لم أفهم الوقت. جرّب: ذكرني الساعة 8 مساءً بالدواء",
-        "reminder_none": "لا توجد تذكيرات. جرّب: ذكرني الساعة 8 مساءً بالدواء",
-        "reminder_list": "تذكيراتك (REMIND DEL <رقم> للحذف):",
-        "reminder_deleted": "تم حذف التذكير:",
-        "reminder_full": "وصلت للحد الأقصى من التذكيرات. أرسل REMIND LIST ثم REMIND DEL <رقم>.",
-        "reminder_due": "تذكير:",
         "stopped": "لن تصلك رسائل أخرى من Ghost Signal. أرسل START للعودة.",
         "started": "أهلاً بعودتك! أرسل HELP لمعرفة الأوامر.",
         "meds_set": "تم ضبط مكالمات الدواء. سأتصل بك كل يوم الساعة",

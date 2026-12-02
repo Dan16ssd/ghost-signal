@@ -1,8 +1,6 @@
 """Any country: language from the text, country (currency, language hint) from the phone number."""
 
-from fastapi.testclient import TestClient
-
-from ghost_signal import answer, app as appmod, countries, lang, sources
+from ghost_signal import answer, countries, lang
 from ghost_signal.config import Settings
 from tests.test_answer_and_app import _FakeAI, fake_ai, offline  # noqa: F401 - reuse the offline fixture
 
@@ -35,24 +33,6 @@ def test_country_breaks_ties():
     assert lang.detect("what is dengue", hint="es") == "en"  # the text wins
 
 
-def test_rate_uses_the_senders_currency(monkeypatch):
-    calls = []
-    monkeypatch.setattr(sources, "exchange_rate", lambda b, t: calls.append((b, t)) or f"1 {b} = 1 {t[0]}")
-    answer.handle("RATE", sender="+234803000000")
-    assert calls[-1][0] == "USD" and calls[-1][1][0] == "NGN"  # Nigeria
-    answer.handle("RATE EUR", sender="+254712345678")
-    assert calls[-1] == ("EUR", ["KES"])  # Kenya
-    answer.handle("RATE", sender="+15551234567")
-    assert calls[-1][0] == "EUR" and calls[-1][1][0] == "USD"  # US: euro in dollars
-
-
-def test_question_searches_the_local_wikipedia(monkeypatch):
-    seen = []
-    monkeypatch.setattr(sources, "wikipedia", lambda q, lang="en", limit=3: seen.append(lang) or [])
-    answer.handle("Homa ya dengue ni nini", sender="+254712345678")
-    assert seen[0] == "sw"
-
-
 def test_unwritten_language_gets_translated_message_once(monkeypatch):
 
     made = []
@@ -66,10 +46,10 @@ def test_unwritten_language_gets_translated_message_once(monkeypatch):
 
     monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
     fake_ai(monkeypatch, Fake)
-    assert answer.message("not_found", "es") == "Los fantasmas no encontraron nada."
-    assert answer.message("not_found", "es") == "Los fantasmas no encontraron nada."
+    assert answer.message("error", "es") == "Los fantasmas no encontraron nada."
+    assert answer.message("error", "es") == "Los fantasmas no encontraron nada."
     assert len(made) == 1  # cached
-    assert answer.message("not_found", "ar") == lang.msg("not_found", "ar")  # hand-written, no AI
+    assert answer.message("error", "ar") == lang.msg("error", "ar")  # hand-written, no AI
 
 
 def test_no_ai_falls_back_to_english_messages():
@@ -81,54 +61,7 @@ def test_local_help_words():
     assert answer.handle("मदद").kind == "help"
 
 
-def test_simulator_country_picker(monkeypatch):
-    calls = []
-    monkeypatch.setattr(sources, "exchange_rate", lambda b, t: calls.append((b, t)) or f"1 {b} = 1 {t[0]}")
-    c = TestClient(appmod.app)
-    data = c.post("/api/ask", json={"text": "RATE", "country": "BR"}).json()
-    assert data["kind"] == "rate" and calls[-1][1][0] == "BRL"
-
-
-def test_sms_webhook_uses_sender_country(monkeypatch):
-    calls = []
-    monkeypatch.setattr(sources, "exchange_rate", lambda b, t: calls.append((b, t)) or f"1 {b} = 1 {t[0]}")
-    c = TestClient(appmod.app)
-    c.post("/sms", data={"From": "+201001234567", "Body": "rate"})
-    assert calls[-1][1][0] == "EGP"
-
-
-def test_ai_retries_english_when_local_wikipedia_misses(monkeypatch):
-
-    seen = []
-
-    def wiki(q, lang="en", limit=3):
-        seen.append((q, lang))
-        url = f"https://{lang}.wikipedia.org/wiki/X"
-        return [sources.Source("X", "Malaria is ..." if lang == "sw" else "Dengue is spread by mosquitoes.", url)]
-
-    replies = iter(["NOT_FOUND", "dengue fever", "Dengue huenezwa na mbu. [1]"])
-
-    class Fake(_FakeAI):
-        def create(self, **kw):
-            return next(replies)
-
-    monkeypatch.setattr(sources, "wikipedia", wiki)
-    monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    fake_ai(monkeypatch, Fake)
-    r = answer.handle("Homa ya dengue ni nini", sender="+254712345678")
-    assert r.kind == "answer" and r.text.startswith("Dengue huenezwa na mbu")
-    assert seen == [("Homa ya dengue ni nini", "sw"), ("dengue fever", "en")]
-    assert "en.wikipedia.org" in r.text
-
-
 def test_every_message_is_hand_written_in_all_launch_languages():
     keys = set(lang.MESSAGES["en"])
     for code in ("lo", "ar"):
         assert set(lang.MESSAGES[code]) == keys, code
-
-
-def test_without_ai_an_unrelated_page_is_not_used(monkeypatch):
-    astrology = sources.Source("Astrolohiya", "Ang astrolohiya ay ang pag-aaral ng mga bituin.", "https://tl.wikipedia.org/wiki/A")
-    monkeypatch.setattr(sources, "wikipedia", lambda q, lang="en", limit=3: [astrology])
-    r = answer.handle("Ano ang gagawin kapag may bagyo?", sender="+639171234567")
-    assert r.kind == "not_found" and "astrolohiya" not in r.text.lower()

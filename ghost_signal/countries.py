@@ -1,4 +1,4 @@
-"""Country from the sender's phone number: its main language and currency.
+"""Country from the sender's phone number: its main language and time zone.
 
 Twilio sends the sender in international format (+20..., +856...), so the
 calling code tells us where the person is. The country is only a hint: what
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Country:
     code: str  # ISO 3166 alpha-2
-    lang: str  # main language (Wikipedia code)
+    lang: str  # main language (ISO 639 code)
     currency: str  # ISO 4217
 
 

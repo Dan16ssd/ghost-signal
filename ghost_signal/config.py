@@ -22,18 +22,16 @@ def _flag(name: str, default: bool) -> bool:
 
 @dataclass(frozen=True)
 class Settings:
-    # Answer writing
-    # The AI is a Vultr Serverless Inference model. No key -> no AI: answers use plain source extracts,
-    # fixed messages fall back to English.
+    # The AI (a Vultr Serverless Inference model) only translates fixed messages and call scripts and writes the
+    # dashboard insight. It never answers a question. No key -> no AI: fixed messages fall back to English.
     use_llm: bool = _flag("GHOST_USE_LLM", True) and bool(os.getenv("VULTR_API_KEY"))
     vultr_api_key: str = os.getenv("VULTR_API_KEY", "")
     vultr_model: str = os.getenv("VULTR_MODEL", "glm-5.3-flash")
     max_segments: int = int(os.getenv("GHOST_MAX_SEGMENTS", "3"))
     # Abuse / cost guard
     max_questions_per_hour: int = int(os.getenv("GHOST_MAX_PER_HOUR", "20"))
-    # Daily cap on AI calls for everyone together; above it, answers fall back to plain extracts
+    # Daily cap on AI calls for everyone together; above it, translations fall back to English
     max_ai_calls_per_day: int = int(os.getenv("GHOST_MAX_AI_PER_DAY", "50"))
-    max_reminders: int = int(os.getenv("GHOST_MAX_REMINDERS", "5"))
     # Medicine calls (Twilio Voice). Off = SMS reminders only.
     voice_calls: bool = _flag("GHOST_VOICE_CALLS", True)
     max_calls_per_day: int = int(os.getenv("GHOST_MAX_CALLS_PER_DAY", "200"))
@@ -48,7 +46,7 @@ class Settings:
     # The SMS names the patient and says whether it is urgent; it never repeats the patient's words.
     clinic_alert_numbers: frozenset[str] = frozenset(
         n.strip().replace(" ", "") for n in os.getenv("GHOST_CLINIC_ALERT_NUMBERS", "").split(",") if n.strip())
-    # State (opt-outs, limits, reminders)
+    # State (opt-outs, limits, medicine plans)
     db_path: str = os.getenv("GHOST_DB", "ghost_signal.db")
     # Twilio
     twilio_account_sid: str = os.getenv("TWILIO_ACCOUNT_SID", "")
@@ -64,14 +62,6 @@ class Settings:
         p.strip() for p in os.getenv("TWILIO2_PREFIXES", "").split(",") if p.strip())
     # Public URL Twilio calls (needed to check Twilio's signature behind a proxy)
     public_base_url: str = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
-    # Outgoing HTTP
-    http_timeout: float = float(os.getenv("GHOST_HTTP_TIMEOUT", "8"))
-    # Wikipedia blocks clients without contact info: set this to the public repo URL or an email.
-    contact: str = os.getenv("GHOST_CONTACT", "")
-
-    @property
-    def user_agent(self) -> str:
-        return f"GhostSignal/0.1 ({self.contact})" if self.contact else "GhostSignal/0.1"
 
     def twilio_account(self, number: str = "") -> tuple[str, str, str]:
         """(account SID, auth token, from number) to use for this phone number."""

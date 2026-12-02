@@ -9,3 +9,4 @@
 - [x] 7. Tests incl. property tests for `times_for` and `parse_plan` (`tests/test_provider.py`)
 - [ ] 8. Danny checks the new Lao messages; set `GHOST_PROVIDER_KEY` on Render
 - [ ] 9. Film the dashboard -> simulator phone ring flow for the demo video
+- [x] 10. Dashboard redesign: Overview, Patients, Follow-up, Call log and Plan tabs; 112-day streak calendar of doses taken per patient; weekly chart; calendar with next visit

@@ -69,3 +69,10 @@ An honest log of how Ghost Signal was built, for the judges and for us.
 - [ ] Spec + tasks for the trusted health source (WHO), built task by task in Kiro.
 - [ ] Spooky polish of the simulator with the design steering.
 - [ ] Screenshots of specs, hooks firing and MCP tools for the README and video.
+
+### Dec 2 - narrowed to medicine care
+- Decision: remove everything that answered a question (the sourced Q&A, WEATHER, RATE, REMIND, the one-off reminder loop, the `wikipedia_search` MCP tool and the simulator's ask and weather tabs). Any text that is not a command or a care message now gets the fixed HELP reply.
+- Why: an AI answering medical questions is a safety risk, and the product is stronger as a bridge that reminds, records and passes on what the patient says. The AI now only translates fixed messages and call scripts and summarises adherence numbers.
+- Added: an SMS alert to the clinic when a patient note arrives (names the patient, never repeats the words), a per-patient call log (what was placed, the outcome, the exact words heard; no audio), and a redesigned dashboard with Overview, Patients, Follow-up, Call log and Plan tabs and a 112-day streak calendar.
+- Updated the steering files, the specs (old tasks stay checked as history, requirements and design describe the product as it is now), both agents, the hook, the README and `presentation.md`. Spec count is now 10 with `patient-chat`.
+- Open: the clinic alert is untested on real phones (a Twilio trial only texts verified numbers).

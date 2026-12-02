@@ -9,10 +9,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from functools import lru_cache
-from urllib.parse import unquote
 
 from . import lang as L
-from . import care, countries, meds, reminders, sms, sources, store
+from . import care, countries, meds, reminders, sms, store
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -20,12 +19,6 @@ log = logging.getLogger(__name__)
 # English commands work everywhere; a few local words for the biggest languages.
 HELP_WORDS = {"help", "?", "ຊ່ວຍ", "مساعدة", "مساعده", "ayuda", "aide", "ajuda", "msaada", "bantuan",
               "मदद", "সাহায্য", "помощь", "yardım", "hilfe", "tulong"}
-WEATHER_WORDS = {"weather", "ອາກາດ", "طقس", "الطقس", "clima", "tiempo", "météo", "meteo", "tempo", "hewa",
-                 "cuaca", "मौसम", "আবহাওয়া", "погода", "hava", "wetter", "panahon", "thời_tiết"}
-RATE_WORDS = {"rate", "rates", "palitan", "ອັດຕາ", "سعر", "صرف", "cambio", "taux", "câmbio", "kurs", "kiwango",
-              "विनिमय", "курс", "döviz"}
-REMIND_WORDS = {"remind", "reminder", "paalala", "ipaalala", "ເຕືອນ", "ذكرني", "ذكّرني", "recuérdame", "recordar", "rappel", "rappelle",
-                "lembrar", "lembre", "nikumbushe", "ingatkan", "याद", "напомни"}
 VISIT_WORDS = {"visit", "appointment"}
 # Carrier-standard opt-out / opt-in words (Twilio uses the same ones), plus local ones.
 STOP_WORDS = {"stop", "stopall", "unsubscribe", "end", "quit", "cancel", "ຢຸດ", "توقف", "إيقاف", "الغاء", "إلغاء"}
@@ -37,28 +30,13 @@ CHANNEL_WORDS = {"sms": "sms", "text": "sms", "رسالة": "sms", "ຂໍ້ຄ
 TAKEN_WORDS = {"1", "taken", "done", "ok", "nainom", "ກິນແລ້ວ", "تم", "اخذته", "أخذته"}
 YES_WORDS = {"yes", "y", "oo", "opo", "ໂດຍ", "ແມ່ນ", "نعم", "sí", "si", "oui", "sim", "ndiyo", "ya", "हाँ", "haan"}
 PHONE = re.compile(r"^\+\d{8,15}$")
-DEFAULT_RATE_TARGETS = ["LAK", "EGP", "PHP", "EUR"]
-CURRENCY = re.compile(r"^[A-Za-z]{3}$")
-
-SYSTEM_PROMPT = """You answer questions sent by SMS from basic phones, often by older people with no internet.
-Rules:
-- Answer ONLY from the sources given. If they do not answer the question, reply exactly: NOT_FOUND
-- The sources may be written in a different language than the question. That is expected: read them, then write the answer in the language of the question. Reply NOT_FOUND only when the sources really do not contain the answer.
-- LANGUAGE: look at the script of the Question line and answer in exactly that language (an Arabic question gets an Arabic answer, a Lao question a Lao answer, a Spanish question a Spanish answer).
-- Plain text, no markdown, no emoji, no line breaks.
-- Be short: at most {limit} characters. Lead with the direct answer.
-- For health, medicine or safety questions, add "see a health worker" (in the reply language).
-- End with the number of the source you used in brackets, e.g. [2]. Ignore sources about a different meaning of the words."""
-
-QUERY_PROMPT = """Turn this SMS question into a short English Wikipedia search query (2-6 words).
-Reply with the query only, nothing else."""
 
 
 @dataclass
 class Reply:
     text: str
     lang: str
-    kind: str  # help | weather | rate | answer | not_found | error | remind | meds | family | stop | start | silent
+    kind: str  # help | care | error | meds | family | stop | start | silent
     outbox: list[tuple[str, str]] = field(default_factory=list)  # extra SMS to send: (to, text)
 
     @property
@@ -68,34 +46,6 @@ class Reply:
     @property
     def encoding(self) -> str:
         return sms.encoding(self.text)
-
-
-def _char_budget(language: str) -> int:
-    per = 153 if language in L.GSM_LANGS else 67  # accents and non-Latin scripts force UCS-2
-    return per * settings.max_segments - 40  # room for the source link
-
-
-def _short_url(url: str) -> str:
-    url = unquote(url)  # show Arabic/Lao titles as text, not %D8%AD...
-    return re.sub(r"^https?://", "", url).replace(".m.wikipedia.org", ".wikipedia.org")
-
-
-def _relevant(question: str, found: list[sources.Source]) -> list[sources.Source]:
-    """Without AI nobody checks the page fits, so keep only pages that share a real word with the question."""
-    words = {w for w in re.findall(r"\w{4,}", question.lower()) if not w.isdigit()}
-    return [s for s in found if words & set(re.findall(r"\w{4,}", f"{s.title} {s.text}".lower()))]
-
-
-def _extractive(found: list[sources.Source], language: str) -> str:
-    """No-AI fallback: first sentences of the best source."""
-    text = found[0].text
-    budget = _char_budget(language)
-    out = ""
-    for s in re.split(r"(?<=[.!?。])\s+", text):
-        if len(out) + len(s) + 1 > budget:
-            break
-        out = f"{out} {s}".strip()
-    return out or text[:budget]
 
 
 class BudgetSpent(RuntimeError):
@@ -144,7 +94,7 @@ def _translated(key: str, language: str) -> str:
     try:
         text = _ai(
             f"Translate this SMS into the language with code '{language}'. Keep 'GHOST SIGNAL' and the "
-            "English command words (HELP, WEATHER, RATE) as they are. Reply with the translation only.",
+            "English command words (HELP, MEDS, REPORT) as they are. Reply with the translation only.",
             english,
             max_tokens=1000,
         )
@@ -159,95 +109,6 @@ def message(key: str, language: str) -> str:
     if key in L.MESSAGES.get(language, {}) or not settings.use_llm:
         return L.msg(key, language)
     return _translated(key, language)
-
-
-def _llm_answer(question: str, found: list[sources.Source], language: str) -> tuple[str, int] | None:
-    """The AI writes the answer: (text, index of the source used), or None if not found."""
-    docs = "\n\n".join(
-        f'<source n="{i + 1}" title="{s.title}">\n{s.text}\n</source>' for i, s in enumerate(found)
-    )
-    text = _ai(SYSTEM_PROMPT.format(limit=_char_budget(language)), f"{docs}\n\nQuestion: {question}")
-    if not text or "NOT_FOUND" in text:
-        return None
-    used = 0
-    m = re.search(r"\[(\d+)\]\s*$", text)
-    if m:
-        used = min(max(int(m.group(1)) - 1, 0), len(found) - 1)
-        text = text[: m.start()]
-    return re.sub(r"\s+", " ", text).strip(), used
-
-
-def _english_sources(question: str, language: str) -> list[sources.Source]:
-    """English Wikipedia, with the question turned into English keywords if AI is on."""
-    if language != "en" and settings.use_llm:
-        try:
-            query = _ai(QUERY_PROMPT, question, max_tokens=1000)
-            if query:
-                found = sources.wikipedia(query.strip().strip('"'), "en")
-                if found:
-                    return found
-        except Exception:  # noqa: BLE001
-            log.exception("query translation failed")
-    return sources.wikipedia(question, "en")
-
-
-def _search(question: str, language: str) -> list[sources.Source]:
-    """Local-language Wikipedia first, then English."""
-    found = sources.wikipedia(question, language) if language != "en" else []
-    return found or _english_sources(question, language)
-
-
-def _rate(args: list[str], language: str, country: countries.Country | None) -> Reply:
-    codes = [a.upper() for a in args if CURRENCY.match(a)]
-    local = country.currency if country else L.LOCAL_CURRENCY.get(language)
-    if not codes:  # "RATE" alone: the dollar in the local currency (or a world list)
-        base = "USD" if local != "USD" else "EUR"
-        targets = [local] + [c for c in DEFAULT_RATE_TARGETS if c != local] if local else DEFAULT_RATE_TARGETS
-    elif len(codes) == 1:
-        base = codes[0]
-        targets = [local] if local and local != base else ["USD", "EUR", "LAK", "PHP"]
-    else:
-        base, targets = codes[0], codes[1:]
-    text = sources.exchange_rate(base, targets)
-    if text is None:
-        return Reply(message("not_found", language), language, "not_found")
-    return Reply(sms.fit(text, settings.max_segments), language, "rate")
-
-
-def _remind(args: list[str], sender: str, language: str, country: countries.Country | None) -> Reply:
-    sub = args[0].lower() if args else ""
-    if sub in {"list", ""}:
-        items = store.waiting(sender)
-        if not items:
-            return Reply(message("reminder_none", language), language, "remind")
-        lines = " ".join(f"{i}) {x.label} {x.what}" for i, x in enumerate(items, 1))
-        return Reply(sms.fit(f"{message('reminder_list', language)} {lines}", settings.max_segments), language, "remind")
-    if sub in {"del", "delete", "cancel", "x"} and len(args) > 1 and args[1].isdigit():
-        gone = store.cancel_reminder(sender, int(args[1]))
-        if gone is None:
-            return Reply(message("reminder_none", language), language, "remind")
-        return Reply(f"{message('reminder_deleted', language)} {gone.what}", language, "remind")
-    if len(store.waiting(sender)) >= settings.max_reminders:
-        return Reply(message("reminder_full", language), language, "remind")
-
-    now = datetime.now(ZoneInfo(countries.timezone(country)))
-    text = " ".join(args)
-    parsed = reminders.parse(text, now)
-    if parsed is None and settings.use_llm:
-        try:
-            prompt = reminders.AI_PROMPT.format(now=now.strftime("%Y-%m-%dT%H:%M"), weekday=now.strftime("%A"))
-            parsed = reminders.parse_ai_reply(_ai(prompt, text, max_tokens=1000), now)
-        except Exception:  # noqa: BLE001
-            log.exception("reminder AI parse failed")
-    if parsed is None or not reminders.in_range(parsed[0], now):
-        return Reply(message("reminder_bad", language), language, "remind")
-    due, what = parsed
-    what = what[:120]
-    shown = reminders.label(due, language)
-    store.add_reminder(sender, due.timestamp(), what, language, shown)
-    tz = "" if country else " UTC"
-    return Reply(sms.fit(f"{message('reminder_set', language)} {shown}{tz}: {what}", settings.max_segments),
-                 language, "remind")
 
 
 def call_voice(language: str) -> tuple[dict[str, str], str, str]:
@@ -519,12 +380,13 @@ def _chat(text: str, sender: str, language: str) -> Reply | None:
     return _report_reply(sender, note.urgent, language, patient)
 
 
-def confirm_dose(dose_id: int) -> None:
+def confirm_dose(dose_id: int, channel: str = "sms") -> None:
     """The person pressed or texted 1: this dose is taken; plan the next one."""
     d = store.dose(dose_id)
     if d is None or d.state != "waiting":
         return
     finish_dose(d, "confirmed")
+    store.log_call(d.med_id, d.id, channel, "taken")
 
 
 def finish_dose(d: store.Dose, state: str) -> None:
@@ -532,11 +394,6 @@ def finish_dose(d: store.Dose, state: str) -> None:
     m = store.med(d.med_id)
     if m is not None:
         store.add_dose(m.id, meds.next_due(m.times, m.tz, max(d.due, time.time())))
-
-
-def due_text(r: store.Reminder) -> str:
-    """The SMS sent when a reminder is due."""
-    return sms.fit(f"{message('reminder_due', r.lang)} {r.what}", settings.max_segments)
 
 
 def handle(text: str, sender: str | None = None, country: countries.Country | None = None) -> Reply:
@@ -573,8 +430,8 @@ def handle(text: str, sender: str | None = None, country: countries.Country | No
     if not text or first in HELP_WORDS:
         return Reply(message("help", language), language, "help")
 
-    # Clinic follow-up (next visit, REPORT). People without a clinic record keep the normal search for
-    # ordinary questions such as "care of a newborn"; only REPORT and CARE HELP always get a care reply.
+    # Clinic follow-up (next visit, REPORT). People without a clinic record get the care reply only for
+    # REPORT and CARE HELP; any other text gets the HELP reply.
     care = _care_kind(words)
     if care is not None and (care == "help" or first == "report" or store.patient_by_number(sender) is not None):
         return _care(words, care, sender, language)
@@ -583,62 +440,11 @@ def handle(text: str, sender: str | None = None, country: countries.Country | No
         if first in MEDS_WORDS:
             return _meds(words[1:], sender, language, country)
 
-        if first in REMIND_WORDS:
-            return _remind(words[1:], sender, language, country)
-
-        if first in RATE_WORDS:
-            return _rate(words[1:], language, country)
-
-        if first in WEATHER_WORDS:
-            if len(words) < 2:
-                return Reply(message("no_city", language), language, "help")
-            city = " ".join(words[1:])
-            forecast = sources.weather(city)
-            if forecast is None and language != "en" and settings.use_llm:
-                try:  # unknown local spelling: ask for the English name once
-                    english = _ai("Reply with the English name of this city only.", city, max_tokens=1000)
-                    forecast = sources.weather(english) if english else None
-                except Exception:  # noqa: BLE001
-                    log.exception("city translation failed")
-            if forecast is None:
-                return Reply(message("not_found", language), language, "not_found")
-            return Reply(sms.fit(forecast, settings.max_segments), language, "weather")
-
         chat = _chat(text, sender, language)
         if chat is not None:
             return chat
 
-        store.count("question")
-        found = _search(text, language)
-        if not settings.use_llm:
-            found = _relevant(text, found)
-            if not found and language != "en":
-                found = _relevant(text, sources.wikipedia(text, "en"))
-        if not found:
-            return Reply(message("not_found", language), language, "not_found")
-
-        used = 0
-        if settings.use_llm:
-            try:
-                result = _llm_answer(text, found, language)
-                if result is None and language != "en" and "wikipedia.org" in found[0].url                         and not found[0].url.split("//")[-1].startswith("en."):
-                    # Small local Wikipedias often miss the topic: try the English one.
-                    found = _english_sources(text, language)
-                    result = _llm_answer(text, found, language) if found else None
-                if result is None:
-                    return Reply(message("not_found", language), language, "not_found")
-                body, used = result
-            except Exception:  # noqa: BLE001 - any AI failure falls back to plain extract
-                log.exception("LLM answer failed; using extract")
-                body = _extractive(found, language)
-        else:
-            body = _extractive(found, language)
-
-        source = f" Src: {_short_url(found[used].url)}"
-        reply = sms.fit(body, settings.max_segments)
-        if sms.segments(reply + source) <= settings.max_segments:
-            reply += source
-        return Reply(reply, language, "answer")
+        return Reply(message("help", language), language, "help")
     except Exception:  # noqa: BLE001 - the phone must always get something back
         log.exception("handle failed")
         return Reply(message("error", language), language, "error")

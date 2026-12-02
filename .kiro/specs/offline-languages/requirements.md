@@ -27,8 +27,8 @@ call in my language, even when the server has no AI key.
 **User Story:** As a person texting in Spanish, Hindi or Swahili, I want help, confirmations and
 errors in my language, without a paid AI.
 1. THE SYSTEM SHALL have all 29 fixed messages in: es, fr, pt, hi, bn, sw, id, tl, vi, th, ru, tr, zh.
-2. EACH translated message SHALL keep the English command words exactly (HELP, WEATHER, RATE,
-   REMIND, REMIND LIST, REMIND DEL, MEDS, MEDS LIST, MEDS DEL, MEDS FAMILY, STOP, START, YES)
+2. EACH translated message SHALL keep the English command words exactly (HELP, NEXT VISIT, REPORT,
+   MEDS, MEDS LIST, MEDS DEL, MEDS FAMILY, STOP, START, YES)
    and every number and phone number in the English message.
 3. EACH message SHALL fit the same number of SMS parts as the rule in `sms-rules.md`
    (fixed messages at most 2 parts; GSM-7 153 characters, UCS-2 67 characters per part).

@@ -31,8 +31,8 @@ patient is reached by phone call or SMS. The patient only ever uses their basic 
 ## Requirement 3: Adherence and AI help
 **User Story:** As a Provider, I want to see who takes their medicine and get help writing plans, so that I can act early.
 1. THE dashboard SHALL show, per Patient, doses taken and missed in the last 30 days, the rate, the next dose and the recent history.
-2. WHEN the Provider pastes prescription text THE SYSTEM SHALL turn it into plan rows (drug, dose, times) with AI, or with rules for common English wording ("twice daily", "at night") when AI is off. The Provider SHALL review the rows before saving.
-3. WHEN the Provider asks for an insight THE SYSTEM SHALL write a 2 to 3 sentence adherence summary from the numbers only (AI, else a rule-based summary). It SHALL NOT diagnose or change doses.
+2. WHEN the Provider pastes prescription text THE SYSTEM SHALL turn it into plan rows (drug, dose, times) with fixed rules for common English wording ("twice daily", "at night"); no AI reads it. The Provider SHALL review the rows before saving.
+3. WHEN the Provider asks for an insight THE SYSTEM SHALL write a 2 to 3 sentence adherence summary from the numbers only (AI when on, else a rule-based summary). It SHALL NOT diagnose or change doses.
 4. THE Provider SHALL be able to trigger a test reminder now for a Patient.
 
 ## Requirement 4: Safety
@@ -41,3 +41,7 @@ patient is reached by phone call or SMS. The patient only ever uses their basic 
 3. STOP from the Patient SHALL stop all their medicines, including Provider plans (sms-rules: STOP always wins).
 4. Family contacts entered by the Provider SHALL get alerts only after they reply YES.
 5. THE SYSTEM SHALL never log message texts; numbers are masked in logs.
+## Requirement 5: Dashboard views (added when the product narrowed to medicine care)
+1. THE dashboard SHALL have the tabs Overview (KPIs), Patients, Follow-up, Call log and Plan.
+2. THE dashboard SHALL show, per Patient, a 112-day streak calendar of the doses taken, a weekly chart and a calendar with the next visit.
+3. THE dashboard SHALL show the Patient's call log (see the patient-follow-up spec).

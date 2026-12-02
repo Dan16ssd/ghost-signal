@@ -45,11 +45,6 @@ def test_token_limit_leaves_room_for_thinking(monkeypatch):
     assert sent == [3000, 4000]
 
 
-def test_answer_prompt_asks_for_the_question_language_not_laos():
-    prompt = answer.SYSTEM_PROMPT.format(limit=300)
-    assert "language of the question" in prompt and "rural Laos" not in prompt
-
-
 def test_empty_reply_is_a_failure(monkeypatch):
     monkeypatch.setattr(answer, "settings", _live())
     fake_ai(monkeypatch, type("Empty", (_FakeAI,), {"reply": "  "}))
@@ -69,14 +64,14 @@ def test_http_error_is_a_failure(monkeypatch):
         answer._ai("s", "u")
 
 
-def test_failed_ai_falls_back_to_the_plain_extract(monkeypatch):
+def test_failed_ai_falls_back_to_the_english_message(monkeypatch):
     def down(*a, **kw):
         raise httpx.ConnectTimeout("slow")
 
     monkeypatch.setattr(answer, "settings", _live())
     monkeypatch.setattr(httpx, "post", down)
-    r = answer.handle("dengue")
-    assert r.kind == "answer" and r.text.startswith("Dengue fever is a mosquito-borne")
+    answer._translated.cache_clear()
+    assert answer.message("help", "es") == answer.message("help", "en")
 
 
 def test_every_ai_call_counts_against_the_daily_budget(monkeypatch):
@@ -96,7 +91,8 @@ def test_key_is_never_logged(monkeypatch, caplog):
     monkeypatch.setattr(answer, "settings", _live())
     monkeypatch.setattr(httpx, "post", down)
     with caplog.at_level(logging.DEBUG):
-        answer.handle("dengue")
+        answer._translated.cache_clear()
+        answer.message("help", "es")
     assert KEY not in caplog.text
 
 

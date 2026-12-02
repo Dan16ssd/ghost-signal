@@ -59,7 +59,7 @@ def test_the_reply_never_gives_advice():
 def test_questions_and_people_without_a_record_are_not_taken_for_reports():
     pid = _patient()
     assert answer.handle("what is a fever?", sender=NUMBER).kind != "care"
-    assert answer.handle("RATE USD", sender=NUMBER).kind != "care"
+    assert answer.handle("what is dengue fever", sender=NUMBER).kind != "care"
     assert answer.handle("my head hurts", sender="+15550009999").kind != "care"  # no clinic record
     assert store.reports_of(pid) == []
 

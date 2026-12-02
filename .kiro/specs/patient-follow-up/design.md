@@ -65,3 +65,8 @@ The form keeps exact medication times visible beside each medicine. The schedule
 - The care reply is a fixed, localized acknowledgement. It does not interpret the report.
 - Severe or urgent concerns are directed to emergency care without trying to distinguish symptoms.
 - The clinician, not Ghost Signal, chooses follow-up and treatment.
+
+## Clinic alert and call log
+- When a note is saved, `app.py` sends one SMS to each number in `GHOST_CLINIC_ALERT_NUMBERS` (patient name and urgent or not; never the patient's words). On a Twilio trial only verified numbers receive it.
+- `call_log` holds one row per call or SMS placed: patient, time, channel, outcome (answered, taken, missed) and the fixed text the patient heard. Audio is not recorded.
+- The dashboard reads both through `/api/provider/*`.

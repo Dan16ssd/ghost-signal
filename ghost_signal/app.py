@@ -1,4 +1,4 @@
-"""Web server: Twilio SMS webhook, simulator API, reminder delivery and the phone simulator page.
+"""Web server: Twilio SMS webhook, simulator API, medicine calls and the phone simulator page.
 
 Run:  uvicorn ghost_signal.app:app --reload
 """
@@ -24,26 +24,7 @@ from .config import settings
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
-REMINDER_TICK_SECONDS = 20
-
-
-def deliver_due_reminders(now: float | None = None) -> int:
-    """Send every reminder that is due. Web visitors get theirs in the simulator inbox."""
-    sent = 0
-    for r in store.due_reminders(now):
-        if store.opted_out(r.number):
-            store.mark(r.id, "cancelled")
-        elif r.number.startswith("web:") or not settings.twilio_can_send:
-            store.mark(r.id, "inbox")
-        else:
-            try:
-                twilio_sms.send_sms(r.number, answer.due_text(r))
-                store.mark(r.id, "sent")
-                sent += 1
-            except Exception:  # noqa: BLE001
-                log.exception("reminder %s to %s failed", r.id, countries.mask(r.number))
-                store.mark(r.id, "failed")
-    return sent
+DOSE_TICK_SECONDS = 20
 
 
 def _send(to: str, body: str) -> bool:
@@ -72,6 +53,7 @@ def run_doses(now: float | None = None) -> int:
             continue
         if d.attempts >= meds.MAX_ATTEMPTS:
             answer.finish_dose(d, "missed")
+            store.log_call(m.id, d.id, "-", "missed")
             for contact in store.family_of(m.number):
                 c = countries.from_number(contact)
                 language = c.lang if c else m.lang
@@ -85,9 +67,11 @@ def run_doses(now: float | None = None) -> int:
                 store.web_message(m.number, text)
             else:
                 _send(m.number, text)
+            store.log_call(m.id, d.id, "sms", "sent", text)
             continue
         if m.number.startswith("web:"):
             store.dose_tried(d.id, retry_at, ring_web=True)  # the simulator phone rings
+            store.log_call(m.id, d.id, "simulator", "placed", _call_text(d)[0])
             continue
         store.dose_tried(d.id, retry_at)
         voice_ok = (settings.twilio_can_send and settings.voice_calls and settings.public_base_url
@@ -97,10 +81,14 @@ def run_doses(now: float | None = None) -> int:
                 twilio_sms.place_call(m.number, f"{settings.public_base_url}/voice/dose/{d.id}")
                 store.count("call")
                 calls += 1
+                store.log_call(m.id, d.id, "call", "placed", _call_text(d)[0])
                 continue
             except Exception:  # noqa: BLE001 - fall back to an SMS reminder
                 log.exception("call to %s failed", countries.mask(m.number))
-        _send(m.number, _dose_sms(m))
+                store.log_call(m.id, d.id, "call", "failed")
+        text = _dose_sms(m)
+        _send(m.number, text)
+        store.log_call(m.id, d.id, "sms", "sent", text)
     return calls
 
 
@@ -114,20 +102,19 @@ def _dose_sms(m: store.Med) -> str:
     return sms.fit(re.sub(r"\s+", " ", body), settings.max_segments)
 
 
-async def _reminder_loop() -> None:
+async def _dose_loop() -> None:
     while True:
         try:
-            await run_in_threadpool(deliver_due_reminders)
             await run_in_threadpool(run_doses)
         except Exception:  # noqa: BLE001 - keep the loop alive
             log.exception("reminder loop")
-        await asyncio.sleep(REMINDER_TICK_SECONDS)
+        await asyncio.sleep(DOSE_TICK_SECONDS)
 
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
     store.open_db()
-    task = asyncio.create_task(_reminder_loop())
+    task = asyncio.create_task(_dose_loop())
     yield
     task.cancel()
 
@@ -136,7 +123,7 @@ app = FastAPI(title="Ghost Signal", version=__version__, lifespan=lifespan)
 
 
 def allowed(sender: str, now: float | None = None) -> bool:
-    """At most N questions per sender per hour, so texts can't drain the balance."""
+    """At most N texts per sender per hour, so texts can't drain the balance."""
     return store.allowed(sender, settings.max_questions_per_hour, now)
 
 
@@ -216,13 +203,13 @@ def _spoken_name(m: store.Med) -> str:
 
 @app.get("/api/inbox")
 def inbox(request: Request) -> dict:
-    """Reminders that came due, and medicine calls ringing, for this simulator visitor."""
+    """Medicine calls ringing and clinic messages for this simulator visitor."""
     sender = _web_sender(request)
     calls = []
     for d in store.web_rings(sender):
         text, spoken_in, voice = _call_text(d)
         calls.append({"dose": d.id, "text": text, "spoken_in": spoken_in, "voice": voice})
-    texts = [answer.due_text(r) for r in store.inbox(sender)] + store.web_messages(sender)
+    texts = store.web_messages(sender)
     return {"messages": texts, "calls": calls}
 
 
@@ -262,7 +249,7 @@ def press(dose_id: int, body: Press, request: Request) -> dict:
     script, say_lang, _ = answer.call_voice(m.lang)
     voice = meds.browser_lang(say_lang)
     if body.digit == "1":
-        answer.confirm_dose(dose_id)
+        answer.confirm_dose(dose_id, "simulator")
         return {"reply": script["thanks"], "voice": voice}
     return {"reply": script["retry"], "voice": voice}
 
@@ -367,7 +354,26 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
         "new_reports": sum(1 for r in reports if r.status == "new"),
         "urgent_reports": sum(1 for r in reports if r.status == "new" and r.urgent),
         "timeline": _timeline(reports, store.clinic_messages(p.id)),
+        "calls": [{"at": at, "channel": ch, "event": ev, "medicine": med, "said": said}
+                  for at, ch, ev, med, said in store.calls_of(p.id)],
+        "days": _day_grid(p.id, tz),
     }
+
+
+def _day_grid(patient_id: int, tz: str, days: int = 112) -> list[dict]:
+    """One cell per day for the streak calendar: taken / missed / partial counts, oldest first."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo(tz)
+    today = datetime.now(zone).date()
+    cells = {(today - timedelta(days=i)).isoformat(): {"date": (today - timedelta(days=i)).isoformat(),
+                                                         "taken": 0, "missed": 0} for i in range(days)}
+    for due, state, _ in store.history(patient_id, time.time() - days * 86400):
+        key = datetime.fromtimestamp(due, zone).date().isoformat()
+        if key in cells:
+            cells[key]["taken" if state == "confirmed" else "missed"] += 1
+    return [cells[k] for k in sorted(cells)]
 
 
 def _timeline(reports: list[store.PatientReport], sent: list[tuple[int, str, float]]) -> list[dict]:
@@ -670,6 +676,7 @@ async def voice_dose(dose_id: int, request: Request) -> Response:
     action = f"{settings.public_base_url}/voice/answer/{dose_id}" if settings.public_base_url \
         else f"/voice/answer/{dose_id}"
     parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m), answer.spoken_looks(m))
+    store.log_call(m.id, d.id, "call", "answered", " ".join(parts))
     return _voice(twilio_sms.voice_twiml(parts, say_lang, voice, gather_action=action,
                                          after_gather=script["retry"]))
 
@@ -685,7 +692,7 @@ async def voice_answer(dose_id: int, request: Request) -> Response:
     _check_twilio_call(request, params, m.number)
     script, say_lang, voice = answer.call_voice(m.lang)
     if params.get("Digits") == "1":
-        answer.confirm_dose(dose_id)
+        answer.confirm_dose(dose_id, "call")
         return _voice(twilio_sms.voice_twiml([script["thanks"]], say_lang, voice))
     return _voice(twilio_sms.voice_twiml([script["retry"]], say_lang, voice))
 

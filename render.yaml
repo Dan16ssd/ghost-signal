@@ -6,8 +6,6 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
-      - key: GHOST_CONTACT
-        value: https://github.com/Dan16ssd/ghost-signal
       - key: PUBLIC_BASE_URL
         sync: false
       - key: VULTR_API_KEY

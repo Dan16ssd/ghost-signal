@@ -3,7 +3,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from ghost_signal import answer, app as appmod, lang, sources, store, twilio_sms
+from ghost_signal import answer, app as appmod, lang, sms, store, twilio_sms
 from ghost_signal.config import Settings
 
 
@@ -18,23 +18,6 @@ def offline(monkeypatch):
     monkeypatch.setattr(httpx, "post", no_ai_network)
     monkeypatch.setattr(answer, "settings", Settings(use_llm=False, max_segments=3))
     monkeypatch.setattr(appmod, "settings", Settings(use_llm=False, twilio_auth_token="", twilio_account_sid=""))
-    monkeypatch.setattr(
-        sources,
-        "wikipedia",
-        lambda q, lang="en", limit=3: [
-            sources.Source(
-                "Dengue fever",
-                "Dengue fever is a mosquito-borne disease caused by the dengue virus. "
-                "Symptoms include high fever, headache and muscle pain. Rest and fluids help.",
-                "https://en.m.wikipedia.org/wiki/Dengue_fever",
-            )
-        ]
-        if "dengue" in q.lower()
-        else [],
-    )
-    monkeypatch.setattr(
-        sources, "weather", lambda city: None if city == "Nowhere" else f"{city}: now 31C, partly cloudy. (Open-Meteo)"
-    )
     store.open_db(":memory:")
     answer._translated.cache_clear()
 
@@ -45,41 +28,39 @@ def test_help():
     assert lang.is_lao(answer.handle("ຊ່ວຍ").text)
 
 
-def test_question_gets_answer_with_source():
-    r = answer.handle("what is dengue fever")
-    assert r.kind == "answer"
-    assert "mosquito" in r.text
-    assert "Src: en.wikipedia.org/wiki/Dengue_fever" in r.text
-    assert r.segments <= 3
+def test_unknown_text_gets_the_help_reply():
+    for text in ["what is dengue fever", "zzzz qqqq", "WEATHER Vientiane", "RATE", "REMIND 8pm pills", "capital of France"]:
+        r = answer.handle(text)
+        assert r.kind == "help" and r.text == answer.message("help", "en")
+    assert answer.handle("ຄຳຖາມ ທີ່ບໍ່ມີຄຳຕອບ").kind == "help"
 
 
-def test_unknown_question():
-    assert answer.handle("zzzz qqqq").kind == "not_found"
+def test_help_lists_only_medicine_and_care_commands():
+    for code in ("en", "lo", "ar"):
+        text = lang.MESSAGES[code]["help"]
+        assert "MEDS" in text and "REPORT" in text and "NEXT VISIT" in text
+        assert not any(w in text.upper() for w in ("WEATHER", "RATE", "REMIND ", "QUESTION"))
+        assert sms.segments(text) <= 3
 
 
-def test_weather():
-    assert answer.handle("WEATHER Vientiane").text.startswith("Vientiane")
-    assert answer.handle("weather Nowhere").kind == "not_found"
-    assert answer.handle("WEATHER").kind == "help"
-
-
-def test_lao_question_gets_lao_messages():
-    r = answer.handle("ຄຳຖາມ ທີ່ບໍ່ມີຄຳຕອບ")
-    assert r.lang == "lo" and r.kind == "not_found" and lang.is_lao(r.text)
+def test_unknown_text_never_calls_the_ai(monkeypatch):
+    monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_segments=3))
+    fake_ai(monkeypatch, _Boom)
+    assert answer.handle("what is dengue fever").kind == "help"
 
 
 def test_simulator_api_and_page():
     c = TestClient(appmod.app)
     assert "GHOST SIGNAL" in c.get("/").text
     data = c.post("/api/ask", json={"text": "dengue"}).json()
-    assert data["kind"] == "answer" and data["segments"] >= 1
+    assert data["kind"] == "help" and data["segments"] >= 1
 
 
 def test_sms_webhook_inline_twiml():
     c = TestClient(appmod.app)
     r = c.post("/sms", data={"From": "+15550001111", "Body": "dengue"})
     assert r.status_code == 200
-    assert "<Message>" in r.text and "mosquito" in r.text
+    assert "<Message>" in r.text and "GHOST SIGNAL" in r.text
 
 
 def test_sms_webhook_rejects_bad_signature(monkeypatch):
@@ -112,7 +93,7 @@ def test_twiml_escapes():
 
 class _FakeAI:
     """Stands in for the Vultr chat call: one instance per request, returns a fixed reply."""
-    reply = "Dengue is a virus spread by mosquitoes. Rest, drink fluids, see a health worker. [1]"
+    reply = "translated text"
     def __init__(self, **kwargs):
         pass
     def create(self, **kwargs):
@@ -128,22 +109,9 @@ def fake_ai(monkeypatch, cls=_FakeAI):
         text = cls().create(**json)
         return NS(raise_for_status=lambda: None, json=lambda: {"choices": [{"message": {"content": text}}]})
     monkeypatch.setattr(httpx, "post", post)
-def test_ai_answer_cites_the_source_it_used(monkeypatch):
-
-    monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_segments=3))
-    fake_ai(monkeypatch, _FakeAI)
-    r = answer.handle("dengue")
-    assert r.kind == "answer"
-    assert "[1]" not in r.text
-    assert r.text.startswith("Dengue is a virus") and "Src: en.wikipedia.org/wiki/Dengue_fever" in r.text
-
-
-def test_ai_not_found(monkeypatch):
-
-    monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    monkeypatch.setattr(_FakeAI, "reply", "NOT_FOUND")
-    fake_ai(monkeypatch, _FakeAI)
-    assert answer.handle("dengue").kind == "not_found"
+class _Boom(_FakeAI):
+    def create(self, **kwargs):
+        raise AssertionError("the AI must not answer questions")
 
 
 def test_detect_languages():
@@ -153,46 +121,7 @@ def test_detect_languages():
     assert lang.detect("hello") == "en"
 
 
-def test_arabic_help_and_not_found():
+def test_arabic_help_and_unknown_text():
     assert lang.detect(answer.handle("مساعدة").text) == "ar"
     r = answer.handle("سؤال بلا إجابة")
-    assert r.lang == "ar" and r.kind == "not_found" and lang.detect(r.text) == "ar"
-
-
-def test_arabic_weather_command():
-    assert answer.handle("طقس القاهرة").kind == "weather"
-
-
-def test_rate_command(monkeypatch):
-    calls = []
-
-    def fake_rate(base, targets):
-        calls.append((base, targets))
-        return f"1 {base} = " + ", ".join(f"1 {t}" for t in targets)
-
-    monkeypatch.setattr(sources, "exchange_rate", fake_rate)
-    assert answer.handle("RATE").kind == "rate"
-    assert calls[-1][0] == "USD" and "PHP" in calls[-1][1] and "LAK" in calls[-1][1]
-    answer.handle("سعر USD")
-    assert calls[-1] == ("USD", ["EGP"])  # Arabic speaker gets Egyptian pounds
-    answer.handle("ອັດຕາ USD")
-    assert calls[-1] == ("USD", ["LAK"])  # Lao speaker gets kip
-    answer.handle("rate EUR THB")
-    assert calls[-1] == ("EUR", ["THB"])
-
-
-def test_lao_question_translated_for_english_search(monkeypatch):
-
-    seen = []
-    real = sources.wikipedia
-
-    def wiki(q, lang="en", limit=3):
-        seen.append((q, lang))
-        return real(q, lang, limit)
-
-    monkeypatch.setattr(sources, "wikipedia", wiki)
-    monkeypatch.setattr(answer, "settings", Settings(use_llm=True))
-    monkeypatch.setattr(_FakeAI, "reply", "dengue fever")
-    fake_ai(monkeypatch, _FakeAI)
-    answer.handle("ໄຂ້ເລືອດອອກ")
-    assert ("dengue fever", "en") in seen
+    assert r.lang == "ar" and r.kind == "help" and lang.detect(r.text) == "ar"

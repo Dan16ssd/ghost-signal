@@ -1,19 +1,16 @@
-"""Understand 'REMIND <when> <what>' in the sender's local time.
+"""Time parsing for medicine reminders: 'MEDS in 1 min <pill>' and the clock-time pattern MEDS uses.
 
-English times are parsed by rules (fast, free, tested):
-    REMIND 8pm take medicine          REMIND tomorrow 7:30am vaccine
-    REMIND in 2 hours call mum        REMIND take pills at 21:00
-Other languages ("ذكرني غدا الساعة 8 مساء بالدواء") go to the AI with the local time.
+English times are read by rules (fast, free, tested), in the sender's local time:
+    8pm take medicine          tomorrow 7:30am vaccine
+    in 2 hours call mum        take pills at 21:00
+Only the helpers MEDS needs live here: _IN, _TIME and parse().
 """
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import datetime, timedelta, timezone
 
-MAX_AHEAD = timedelta(days=30)
-MIN_AHEAD = timedelta(seconds=30)
 
 _IN = re.compile(
     r"\bin\s+(\d{1,3})\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?)\b", re.I
@@ -67,33 +64,3 @@ def parse(text: str, now: datetime) -> tuple[datetime, str] | None:
     if due.timestamp() <= now.timestamp():  # a clock time skipped by daylight saving
         due += timedelta(days=1)
     return due, what
-
-
-AI_PROMPT = """The local date and time is {now} ({weekday}). Read this SMS asking for a reminder.
-Reply with JSON only: {{"when": "YYYY-MM-DDTHH:MM", "what": "<what to remind, in the SMS's language>"}}
-using local time. If there is no clear time, reply exactly: NONE"""
-
-
-def parse_ai_reply(reply: str | None, now: datetime) -> tuple[datetime, str] | None:
-    """Read the AI's JSON; None if it gave no usable time."""
-    if not reply or "NONE" in reply:
-        return None
-    m = re.search(r"\{.*\}", reply, re.S)
-    if not m:
-        return None
-    try:
-        data = json.loads(m.group(0))
-        due = datetime.fromisoformat(data["when"]).replace(tzinfo=now.tzinfo)
-        what = _clean(str(data["what"]))
-    except (ValueError, KeyError, TypeError):
-        return None
-    return (due, what) if what else None
-
-
-def in_range(due: datetime, now: datetime) -> bool:
-    return now + MIN_AHEAD <= due <= now + MAX_AHEAD
-
-
-def label(due: datetime, language: str) -> str:
-    """How the due time is shown back: 'Fri 28 Nov 20:00' in English, '2026-11-28 20:00' otherwise."""
-    return due.strftime("%a %d %b %H:%M") if language == "en" else due.strftime("%Y-%m-%d %H:%M")

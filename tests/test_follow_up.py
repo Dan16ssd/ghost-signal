@@ -88,12 +88,12 @@ def test_unknown_phone_gets_no_clinic_plan_and_nothing_is_saved():
 
 
 def test_ordinary_questions_are_not_taken_for_care_messages():
-    # No clinic record: "care ..." and visit questions keep going to the normal sourced answer.
+    # No clinic record: "care ..." and visit questions get the HELP reply, never an answer.
     assert answer.handle("care of dengue patients", sender="+15550001111").kind != "care"
-    assert answer.handle("when is the next visit", sender="+15550001111").kind == "not_found"
-    # A patient's own question about dengue still reaches the normal answer path.
+    assert answer.handle("when is the next visit", sender="+15550001111").kind == "help"
+    # A patient's own medical question is not answered either: the AI never answers medical questions.
     _patient()
-    assert answer.handle("what is dengue fever", sender=EGYPT).kind == "answer"
+    assert answer.handle("what is dengue fever", sender=EGYPT).kind == "help"
 
 
 def test_stop_silences_care_messages():

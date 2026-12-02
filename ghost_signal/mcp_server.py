@@ -1,6 +1,6 @@
 """Ghost Signal as an MCP server, so Kiro (or any MCP client) can use the answer engine as tools.
 
-We use it while building: Kiro's agent asks real questions in many languages and checks the
+We use it while building: Kiro's agent sends real medicine and care texts in many languages and checks the
 replies against the SMS rules without a phone. Configured in .kiro/settings/mcp.json.
 
 Run:  python -m ghost_signal.mcp_server        (stdio)
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from mcp.server.fastmcp import FastMCP
 
-from . import answer, countries, sms, sources
+from . import answer, countries, sms
 from . import lang as L
 
 mcp = FastMCP("ghost-signal")
@@ -18,7 +18,7 @@ mcp = FastMCP("ghost-signal")
 
 @mcp.tool()
 def ask(text: str, country: str = "") -> dict:
-    """Send one SMS to Ghost Signal as if from a country (ISO code like 'LA', 'EG', 'KE') and get the reply
+    """Send one SMS (a command such as MEDS or NEXT VISIT, or a patient note) to Ghost Signal as if from a country (ISO code like 'LA', 'EG', 'KE') and get the reply
     exactly as the phone would receive it, with its SMS part count and encoding."""
     c = countries.from_code(country)
     r = answer.handle(text, sender=f"mcp:{country or 'any'}", country=c)
@@ -41,14 +41,8 @@ def detect_language(text: str, country: str = "") -> str:
 
 
 @mcp.tool()
-def wikipedia_search(query: str, language: str = "en") -> list[dict]:
-    """The Wikipedia sources Ghost Signal would read for a question, in one language edition."""
-    return [{"title": s.title, "url": s.url, "text": s.text[:500]} for s in sources.wikipedia(query, language)]
-
-
-@mcp.tool()
 def fixed_messages(language: str) -> dict:
-    """All fixed replies (help, errors, reminders, STOP) for a language, for wording review."""
+    """All fixed replies (help, medicine calls, care, STOP) for a language, for wording review."""
     return {key: answer.message(key, language) for key in L.MESSAGES["en"]}
 
 
