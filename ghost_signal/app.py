@@ -18,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, answer, countries, meds, provider, sms, store, twilio_sms
+from . import __version__, answer, countries, demo, meds, provider, sms, store, twilio_sms
 from . import lang as L
 from .config import settings
 
@@ -29,7 +29,7 @@ DOSE_TICK_SECONDS = 20
 
 def _send(to: str, body: str) -> bool:
     """One SMS, unless the number opted out or SMS sending is not configured."""
-    if store.opted_out(to) or to.startswith("web:") or not settings.twilio_can_send:
+    if store.opted_out(to) or not to.startswith("+") or not settings.twilio_can_send:
         return False
     try:
         twilio_sms.send_sms(to, body)
@@ -47,6 +47,8 @@ def run_doses(now: float | None = None) -> int:
         m = store.med(d.med_id)
         if m is None:
             store.set_dose_state(d.id, "cancelled")
+            continue
+        if m.number.startswith("demo:"):  # sample patients are never called or texted
             continue
         if store.opted_out(m.number):
             store.stop_all_meds(m.number)
@@ -114,6 +116,8 @@ async def _dose_loop() -> None:
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
     store.open_db()
+    if settings.demo_data:
+        demo.seed()
     task = asyncio.create_task(_dose_loop())
     yield
     task.cancel()
@@ -279,7 +283,7 @@ def _clinic_scope(request: Request) -> str | None:
 
 def _own_patient(patient_id: int, scope: str | None) -> store.Patient:
     p = store.patient(patient_id)
-    if p is None or (scope is not None and p.number != scope):
+    if p is None or (scope is not None and p.number != scope and not p.number.startswith("demo:")):
         raise HTTPException(status_code=404, detail="No such patient.")
     return p
 
@@ -346,7 +350,8 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
                   "pill_shape": m.pill_shape, "box": m.box,
                   "next": (d.due if (d := store.next_dose(m.id)) else None)} for m in plan],
         "next": min(upcoming) if upcoming else None,
-        "family": [{"number": c, "accepted": ok} for c, ok in store.family_status(p.number)] if scope is None else [],
+        "family": [{"number": c, "accepted": ok} for c, ok in store.family_status(p.number)]
+                  if scope is None or p.number.startswith("demo:") else [],
         "adherence": stats,
         "next_visit": p.next_visit,
         "reports": [{"id": r.id, "text": r.body, "at": r.created, "status": r.status, "summary": r.summary,
@@ -453,7 +458,9 @@ def provider_add(body: NewPatient, request: Request) -> dict:
 
 @app.delete("/api/provider/patients/{patient_id}")
 def provider_delete(patient_id: int, request: Request) -> dict:
-    _own_patient(patient_id, scope := _clinic_scope(request))
+    p = _own_patient(patient_id, scope := _clinic_scope(request))
+    if p.number.startswith("demo:"):
+        raise HTTPException(status_code=403, detail="This is a sample patient. Add your own patient to try it.")
     store.delete_patient(patient_id)
     return {"ok": True, "scope": "all" if scope is None else "mine"}
 
@@ -478,6 +485,8 @@ def provider_test(patient_id: int, request: Request) -> dict:
     """Make the patient's next dose due now, so the phone rings (or gets the SMS) within seconds."""
     scope = _clinic_scope(request)
     p = _own_patient(patient_id, scope)
+    if p.number.startswith("demo:"):
+        raise HTTPException(status_code=403, detail="This is a sample patient. Add your own patient to try calls.")
     if store.opted_out(p.number):
         raise HTTPException(status_code=409, detail="This phone sent STOP.")
     upcoming = [d for m in store.plan_of(patient_id) if (d := store.next_dose(m.id))]

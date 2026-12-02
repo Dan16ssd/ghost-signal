@@ -384,7 +384,8 @@ def patients(number: str | None = None) -> list[Patient]:
     if number is None:
         rows = _run(f"SELECT {cols} FROM patients ORDER BY name COLLATE NOCASE")
     else:
-        rows = _run(f"SELECT {cols} FROM patients WHERE number = ? ORDER BY name COLLATE NOCASE", (number,))
+        rows = _run(f"SELECT {cols} FROM patients WHERE number = ? OR number LIKE 'demo:%' "
+                    "ORDER BY name COLLATE NOCASE", (number,))
     return [Patient(*row) for row in rows]
 
 

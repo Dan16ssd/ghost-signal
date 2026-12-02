@@ -46,6 +46,8 @@ class Settings:
     # The SMS names the patient and says whether it is urgent; it never repeats the patient's words.
     clinic_alert_numbers: frozenset[str] = frozenset(
         n.strip().replace(" ", "") for n in os.getenv("GHOST_CLINIC_ALERT_NUMBERS", "").split(",") if n.strip())
+    # Sample patients on the dashboard (invented names, never called). On by default in demo mode.
+    demo_data: bool = _flag("GHOST_DEMO_DATA", not os.getenv("GHOST_PROVIDER_KEY"))
     # State (opt-outs, limits, medicine plans)
     db_path: str = os.getenv("GHOST_DB", "ghost_signal.db")
     # Twilio
