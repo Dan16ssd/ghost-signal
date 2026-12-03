@@ -11,7 +11,9 @@ import hmac
 import logging
 import re
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -263,23 +265,42 @@ def real_call(body: RealCall) -> dict:
     number = body.number.strip().replace(" ", "")
     if not settings.demo_numbers or number not in settings.demo_numbers:
         raise HTTPException(status_code=403, detail="This number is not on the demo list (GHOST_DEMO_NUMBERS).")
-    what = body.what.strip() or "test pill"
-    r = answer.handle(f"MEDS in 1 min {what}", sender=number)
+    if store.opted_out(number):
+        raise HTTPException(status_code=409, detail="This phone sent STOP. It must send START first.")
+    what = body.what.strip()[:80] or "test pill"
     country = countries.from_number(number)
-    lang = country.lang if country and meds.can_call(country.lang) else r.lang
+    # The phone keeps one demo medicine and every ring reuses it, so it can ring again after a dose was taken.
+    # (A new medicine per ring hit the 3-medicine limit after 3 rings and left a daily call for each.)
+    m = store.demo_med(number) or next((x for x in store.meds_of(number) if x.what.lower() == what.lower()), None)
+    reused = m is not None
+    if m is None:
+        before = {x.id for x in store.meds_of(number)}
+        r = answer.handle(f"MEDS in 1 min {what}", sender=number)
+        made = [x for x in store.meds_of(number) if x.id not in before]
+        if not made:
+            raise HTTPException(status_code=409, detail=r.text or "Could not set the medicine call.")
+        m = made[0]
+        store.mark_demo(m.id)
+    lang = country.lang if country and meds.can_call(country.lang) else m.lang
     if body.lang in voice.SCRIPT:  # the demo can choose the call language (e.g. English for judges)
         lang = body.lang
     voice.choose(body.voice)
-    changed = {m.id: answer.speakable(m.what, lang) for m in store.meds_of(number) if m.lang != lang}
+    changed = {x.id: answer.speakable(x.what, lang) for x in store.meds_of(number)
+               if x.lang != lang and not (reused and x.id == m.id)}
     store.set_meds_lang(number, lang)  # the call speaks the phone's country language (Laos -> Lao, heard in Thai)
+    times = m.times
+    if reused:  # ring in about a minute, then daily at that time, like texting 'MEDS in 1 min ...'
+        times = (datetime.now(ZoneInfo(m.tz)) + timedelta(minutes=1)).strftime("%H:%M")
+        store.ring_demo_med(m.id, times, what, answer._spoken_what(what, lang), meds.next_due(times, m.tz, time.time()))
     # A demo phone is a clinic patient too, so the call can ask how they feel and the answer reaches the dashboard.
     patient = store.patient_by_number(number)
     pid = patient.id if patient else store.add_patient(body.name.strip() or DEMO_PHONE_NAME, number, lang)
     store._run("UPDATE meds SET patient_id = ? WHERE number = ? AND patient_id IS NULL", (pid, number))
     # An earlier demo call may have saved another language: this call, the agent and the note use the chosen one.
     store.set_patient_lang(pid, lang, changed)
-    reply = r.text if lang == r.lang else answer.message("meds_set", lang).split(".")[0] + "."
-    return {"reply": reply, "lang": lang, "kind": r.kind}
+    key = "meds_set" if meds.can_call(lang) else "meds_sms"
+    reply = sms.fit(f"{answer.message(key, lang)} {times.replace(',', ' ')}: {what}", settings.max_segments)
+    return {"reply": reply, "lang": lang, "kind": "meds"}
 
 
 class Press(BaseModel):
