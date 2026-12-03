@@ -85,6 +85,20 @@ def play_twiml(urls: list[str], gather_action: str | None = None, after: str | N
     return f'<?xml version="1.0" encoding="UTF-8"?><Response>{body}</Response>'
 
 
+def record_twiml(urls: list[str], action: str) -> str:
+    """Play, then record the caller's answer after a beep; Twilio posts it (RecordingUrl) to `action`."""
+    play = "".join(f"<Play>{escape(u)}</Play>" for u in urls)
+    return (f'<?xml version="1.0" encoding="UTF-8"?><Response>{play}<Record maxLength="30" timeout="3" '
+            f'playBeep="true" trim="trim-silence" action="{escape(action)}" method="POST"/></Response>')
+
+
+def redirect_twiml(urls: list[str], url: str, pause: int = 1) -> str:
+    """Play (optional), wait a moment, then ask `url` again what to do (the reply is being prepared)."""
+    play = "".join(f"<Play>{escape(u)}</Play>" for u in urls)
+    return (f'<?xml version="1.0" encoding="UTF-8"?><Response>{play}<Pause length="{int(pause)}"/>'
+            f'<Redirect method="POST">{escape(url)}</Redirect></Response>')
+
+
 def download_recording(recording_url: str, number: str) -> bytes:
     """The patient's recorded answer as mp3 (Twilio asks for the account's credentials)."""
     if not recording_url.startswith("https://api.twilio.com/"):

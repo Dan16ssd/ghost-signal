@@ -18,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, answer, care, countries, demo, meds, provider, sms, store, twilio_sms, voice
+from . import __version__, answer, care, conversation, countries, demo, meds, provider, sms, store, twilio_sms, voice
 from . import lang as L
 from .config import settings
 
@@ -254,6 +254,10 @@ def real_call(body: RealCall) -> dict:
     country = countries.from_number(number)
     lang = country.lang if country and meds.can_call(country.lang) else r.lang
     store.set_meds_lang(number, lang)  # the call speaks the phone's country language (Laos -> Lao, heard in Thai)
+    # A demo phone is a clinic patient too, so the call can ask how they feel and the answer reaches the dashboard.
+    patient = store.patient_by_number(number)
+    pid = patient.id if patient else store.add_patient("Demo patient", number, lang)
+    store._run("UPDATE meds SET patient_id = ? WHERE number = ? AND patient_id IS NULL", (pid, number))
     return {"reply": r.text, "lang": lang, "kind": r.kind}
 
 
@@ -649,7 +653,8 @@ def _check_twilio(request: Request, params: dict[str, str]) -> None:
     """Only Twilio may call the webhooks: check X-Twilio-Signature when a token is set."""
     if not settings.twilio_auth_token:
         return
-    url = (settings.public_base_url + request.url.path) if settings.public_base_url else str(request.url)
+    url = (settings.public_base_url + request.url.path + (f"?{request.url.query}" if request.url.query else "")) \
+        if settings.public_base_url else str(request.url)
     signature = request.headers.get("X-Twilio-Signature", "")
     token = settings.twilio_token_for(params.get("AccountSid", ""))
     if not twilio_sms.signature_ok(token, url, params, signature):
@@ -751,6 +756,11 @@ async def voice_answer(dose_id: int, request: Request) -> Response:
         if not m.patient_id:  # no clinic to tell: just thank them
             return _voice(twilio_sms.play_twiml([voice.clip_url(s["thanks"], m.lang)]))
         base = settings.public_base_url
+        if conversation.available(m.lang):  # a real back-and-forth with the AI agent
+            conversation.start(dose_id, m.patient_id, m.number, m.lang)
+            return _voice(twilio_sms.record_twiml(
+                [voice.clip_url(s["thanks"], m.lang), voice.clip_url(s["ask"], m.lang)],
+                f"{base}/voice/turn/{dose_id}?n=1"))
         return _voice(twilio_sms.play_twiml(
             [voice.clip_url(s["thanks"], m.lang), voice.clip_url(s["ask"], m.lang)],
             record_action=f"{base}/voice/heard/{dose_id}", record_callback=f"{base}/voice/recorded/{dose_id}"))
@@ -759,6 +769,57 @@ async def voice_answer(dose_id: int, request: Request) -> Response:
         answer.confirm_dose(dose_id, "call")
         return _voice(twilio_sms.voice_twiml([script["thanks"]], say_lang, voice_name))
     return _voice(twilio_sms.voice_twiml([script["retry"]], say_lang, voice_name))
+
+
+@app.post("/voice/turn/{dose_id}")
+async def voice_turn(dose_id: int, n: int, request: Request, background: BackgroundTasks) -> Response:
+    """The patient finished speaking turn `n`: work out a reply in the background while Twilio waits."""
+    params = {k: str(v) for k, v in (await request.form()).items()}
+    talk = conversation.get(dose_id)
+    if talk is None:
+        return _voice(twilio_sms.play_twiml([]))
+    _check_twilio_call(request, params, talk.number)
+    url = params.get("RecordingUrl", "")
+    if url and talk.replies.get(n, 0) == 0:  # 0: this turn was not started yet (Twilio may retry)
+        talk.replies[n] = None
+        background.add_task(_conversation_turn, dose_id, n, url)
+    elif not url:
+        talk.turns.append(("", ""))
+        talk.replies[n] = (voice.script(talk.lang)["again"], n >= conversation.MAX_TURNS)
+    base = settings.public_base_url
+    return _voice(twilio_sms.redirect_twiml([voice.clip_url(voice.script(talk.lang)["wait"], talk.lang)],
+                                            f"{base}/voice/wait/{dose_id}?n={n}&t=0"))
+
+
+def _conversation_turn(dose_id: int, n: int, url: str) -> None:
+    conversation.heard(dose_id, n, url)
+    talk = conversation.get(dose_id)
+    reply = talk.replies.get(n) if talk else None
+    if reply:  # make the audio now, so the patient does not wait when Twilio asks for it
+        voice.prepare([(reply[0], talk.lang)])
+
+
+@app.post("/voice/wait/{dose_id}")
+async def voice_wait(dose_id: int, n: int, t: int, request: Request) -> Response:
+    """Twilio asks again: is the agent's reply to turn `n` ready? Speak it, then listen or hang up."""
+    params = {k: str(v) for k, v in (await request.form()).items()}
+    talk = conversation.get(dose_id)
+    if talk is None:
+        return _voice(twilio_sms.play_twiml([]))
+    _check_twilio_call(request, params, talk.number)
+    base = settings.public_base_url
+    reply = talk.replies.get(n)
+    if not reply:
+        if t < conversation.WAIT_TRIES:
+            return _voice(twilio_sms.redirect_twiml([], f"{base}/voice/wait/{dose_id}?n={n}&t={t + 1}", pause=2))
+        reply = (voice.script(talk.lang)["heard"], True)  # the agent took too long: end kindly
+    say, end = reply
+    clip = voice.clip_url(say, talk.lang)
+    if end:
+        for to, body in conversation.save(dose_id):
+            _send(to, body)
+        return _voice(twilio_sms.play_twiml([clip]))
+    return _voice(twilio_sms.record_twiml([clip], f"{base}/voice/turn/{dose_id}?n={n + 1}"))
 
 
 @app.get("/voice/clip/{key}.mp3")

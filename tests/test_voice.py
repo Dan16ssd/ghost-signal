@@ -99,3 +99,57 @@ def test_no_key_keeps_twilio_voices_and_records_nothing(monkeypatch):
 def test_recordings_are_only_fetched_from_twilio():
     with pytest.raises(ValueError):
         twilio_sms.download_recording("https://evil.example/x", LAOS)
+
+
+def test_a_real_conversation_then_one_note_for_the_doctor(natural, monkeypatch):
+    from ghost_signal import answer, conversation
+    from ghost_signal.config import Settings
+    monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_segments=3))
+    replies = iter(['{"say": "ເປັນມາແຕ່ຕອນໃດແລ້ວ?", "end": false}',   # "since when?"
+                    '{"say": "ຂອບໃຈ, ຈະບອກທ່ານໝໍໃຫ້.", "end": true}',
+                    "Patient reports numb, strange-feeling feet for two days."])
+    prompts = []
+    monkeypatch.setattr(answer, "_ai", lambda system, user, max_tokens=0: (prompts.append(system), next(replies))[1])
+    said = iter([LAO_ANSWER, "ສອງມື້ແລ້ວ"])  # "two days now"
+    monkeypatch.setattr(twilio_sms, "download_recording", lambda url, number: b"mp3")
+    monkeypatch.setattr(voice, "transcribe", lambda mp3, lang: next(said))
+
+    pid = _lao_patient()
+    dose_id = _due_now(LAOS)
+    appmod.run_doses()
+    c = TestClient(appmod.app)
+    rec = "https://api.twilio.com/2010-04-01/Accounts/AC1/Recordings/RE"
+    xml = c.post(f"/voice/answer/{dose_id}", data={"CallSid": "CA1", "Digits": "1"}).text
+    assert f"/voice/turn/{dose_id}?n=1" in xml and "<Record" in xml
+
+    assert "/voice/wait/" in c.post(f"/voice/turn/{dose_id}?n=1", data={"CallSid": "CA1", "RecordingUrl": rec + "1"}).text
+    xml = c.post(f"/voice/wait/{dose_id}?n=1&t=0", data={"CallSid": "CA1"}).text
+    assert "<Record" in xml and f"/voice/turn/{dose_id}?n=2" in xml  # the agent asked a follow-up
+
+    c.post(f"/voice/turn/{dose_id}?n=2", data={"CallSid": "CA1", "RecordingUrl": rec + "2"})
+    xml = c.post(f"/voice/wait/{dose_id}?n=2&t=0", data={"CallSid": "CA1"}).text
+    assert "<Hangup/>" in xml and "<Record" not in xml
+
+    (note,) = store.reports_of(pid)
+    assert note.body == f"{LAO_ANSWER} / ສອງມື້ແລ້ວ" and note.source == "call"
+    assert "2 answers" in note.summary and "numbness or odd feeling" in note.summary
+    assert "English summary (AI" in note.summary and "Never diagnose" in prompts[0]
+
+
+def test_danger_words_in_the_conversation_skip_the_ai(natural, monkeypatch):
+    from ghost_signal import answer, lang
+    from ghost_signal.config import Settings
+    monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_segments=3))
+    monkeypatch.setattr(answer, "_ai", lambda *a, **k: "Summary.")
+    monkeypatch.setattr(twilio_sms, "download_recording", lambda url, number: b"mp3")
+    monkeypatch.setattr(voice, "transcribe", lambda mp3, lang: "ເຈັບໜ້າເອິກ ຫາຍໃຈບໍ່ອອກ")  # chest pain, can't breathe
+    pid = _lao_patient()
+    dose_id = _due_now(LAOS)
+    appmod.run_doses()
+    c = TestClient(appmod.app)
+    c.post(f"/voice/answer/{dose_id}", data={"CallSid": "CA1", "Digits": "1"})
+    c.post(f"/voice/turn/{dose_id}?n=1", data={"CallSid": "CA1", "RecordingUrl": "https://api.twilio.com/x/RE1"})
+    assert "<Hangup/>" in c.post(f"/voice/wait/{dose_id}?n=1&t=0", data={"CallSid": "CA1"}).text
+    texts = [t for t, _ in voice._texts.values()]
+    assert lang.MESSAGES["lo"]["care_urgent"] in texts  # the fixed emergency line was spoken
+    assert store.reports_of(pid)[0].urgent
