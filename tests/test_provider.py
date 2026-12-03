@@ -142,6 +142,19 @@ def test_dashboard_can_change_channel_and_delete_plan():
     assert store.patient(patient["id"]) is None and store.plan_of(patient["id"]) == []
 
 
+def test_dashboard_can_change_the_patient_language():
+    patient = CLIENT.post("/api/provider/patients", json=_plan(lang="lo", meds=[
+        {"drug": "Metformin", "times": ["08:00"]}
+    ])).json()
+    assert patient["lang"] == "lo"
+    changed = CLIENT.patch(f"/api/provider/patients/{patient['id']}/language", json={"lang": "en"}).json()
+    assert changed["lang"] == "en"
+    assert store.patient(patient["id"]).lang == "en"
+    assert {m.lang for m in store.plan_of(patient["id"])} == {"en"}
+    assert CLIENT.patch(f"/api/provider/patients/{patient['id']}/language",
+                        json={"lang": "x1"}).status_code == 422
+
+
 def test_adherence_numbers_and_rule_insight():
     now = time.time()
     stats = provider.adherence([

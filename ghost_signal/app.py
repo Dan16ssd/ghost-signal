@@ -270,12 +270,16 @@ def real_call(body: RealCall) -> dict:
     if body.lang in voice.SCRIPT:  # the demo can choose the call language (e.g. English for judges)
         lang = body.lang
     voice.choose(body.voice)
+    changed = {m.id: answer.speakable(m.what, lang) for m in store.meds_of(number) if m.lang != lang}
     store.set_meds_lang(number, lang)  # the call speaks the phone's country language (Laos -> Lao, heard in Thai)
     # A demo phone is a clinic patient too, so the call can ask how they feel and the answer reaches the dashboard.
     patient = store.patient_by_number(number)
     pid = patient.id if patient else store.add_patient(body.name.strip() or DEMO_PHONE_NAME, number, lang)
     store._run("UPDATE meds SET patient_id = ? WHERE number = ? AND patient_id IS NULL", (pid, number))
-    return {"reply": r.text, "lang": lang, "kind": r.kind}
+    # An earlier demo call may have saved another language: this call, the agent and the note use the chosen one.
+    store.set_patient_lang(pid, lang, changed)
+    reply = r.text if lang == r.lang else answer.message("meds_set", lang).split(".")[0] + "."
+    return {"reply": reply, "lang": lang, "kind": r.kind}
 
 
 class Press(BaseModel):
@@ -535,6 +539,26 @@ def provider_channel(patient_id: int, body: Channel, request: Request) -> dict:
         raise HTTPException(status_code=422, detail="Channel must be call or sms.")
     store.set_plan_channel(patient_id, body.channel, body.locked)
     return _patient_view(p, scope)
+
+
+class Language(BaseModel):
+    lang: str = Field(max_length=4)  # a code like en, lo, ar; "auto" = the phone's country language
+
+
+@app.patch("/api/provider/patients/{patient_id}/language")
+def provider_language(patient_id: int, body: Language, request: Request) -> dict:
+    """Change the language of the patient's calls and SMS (e.g. English on a Lao number)."""
+    scope = _clinic_scope(request)
+    p = _editable_patient(patient_id, scope)
+    lang = body.lang.lower().strip()
+    if lang == "auto":
+        country = countries.from_number(p.number)
+        lang = country.lang if country else "en"
+    elif not CODE.match(lang):
+        raise HTTPException(status_code=422, detail="Language must be a code like en, lo, ar.")
+    store.set_patient_lang(patient_id, lang, {m.id: answer.speakable(m.what, lang)
+                                              for m in store.plan_of(patient_id) if m.lang != lang})
+    return _patient_view(store.patient(patient_id), scope)
 
 
 @app.post("/api/provider/patients/{patient_id}/test")

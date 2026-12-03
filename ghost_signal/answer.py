@@ -212,6 +212,8 @@ def _meds(args: list[str], sender: str, language: str, country: countries.Countr
         chosen = args[1].lower()[:3]
         if not meds.can_call(chosen) or not store.set_meds_lang(sender, chosen):
             return Reply(message("meds_none", language), language, "meds")
+        if (patient := store.patient_by_number(sender)) is not None:  # the clinic record follows the patient's choice
+            store.set_patient_lang(patient.id, chosen, {})
         return Reply(message("meds_set", chosen).split(".")[0] + ".", chosen, "meds")
     if sub in CHANNEL_WORDS and len(args) == 1:  # MEDS SMS / MEDS CALL: how reminders reach me
         channel = CHANNEL_WORDS[sub]

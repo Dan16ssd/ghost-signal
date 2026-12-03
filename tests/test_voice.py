@@ -210,6 +210,17 @@ def test_the_demo_form_picks_language_and_voice(natural, monkeypatch):
                                                              "what": "Metformin 500 mg", "name": "Noy"})
     assert r.status_code == 200 and r.json()["lang"] == "en"
     assert voice.voice_id() == voice.VOICES["george"][1]
+    assert store.patient_by_number(LAOS).lang == "en"
+    assert r.json()["reply"].isascii()  # the confirmation is in English too, not Lao
+
+
+def test_a_second_demo_call_can_switch_language(natural, monkeypatch):
+    monkeypatch.setattr(appmod, "settings", dataclasses.replace(appmod.settings, demo_numbers=(LAOS,)))
+    client = TestClient(appmod.app)
+    assert client.post("/api/real-call", json={"number": LAOS, "what": "Metformin"}).json()["lang"] == "lo"
+    assert client.post("/api/real-call", json={"number": LAOS, "lang": "en", "what": "Metformin"}).json()["lang"] == "en"
+    assert store.patient_by_number(LAOS).lang == "en"
+    assert {m.lang for m in store.meds_of(LAOS)} == {"en"}
 
 
 def test_paid_twilio_records_lao_for_elevenlabs(monkeypatch):

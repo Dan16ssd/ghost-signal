@@ -466,6 +466,14 @@ def clinic_messages(patient_id: int) -> list[tuple[int, str, float]]:
                 (patient_id,))
 
 
+def set_patient_lang(patient_id: int, lang: str, spoken: dict[int, str]) -> None:
+    """Change the language of a patient's record and calls. `spoken`: med id -> the name the call voice says."""
+    _run("UPDATE patients SET lang = ? WHERE id = ?", (lang, patient_id))
+    _run("UPDATE meds SET lang = ? WHERE patient_id = ? AND active = 1", (lang, patient_id))
+    for med_id, words in spoken.items():
+        _run("UPDATE meds SET spoken = ? WHERE id = ? AND patient_id = ?", (words, med_id, patient_id))
+
+
 def set_plan_channel(patient_id: int, channel: str, locked: bool) -> None:
     _run("UPDATE meds SET channel = ?, locked = ? WHERE patient_id = ? AND active = 1",
          (channel, int(locked), patient_id))
