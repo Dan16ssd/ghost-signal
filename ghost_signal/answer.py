@@ -343,6 +343,29 @@ def _clinic_alerts(patient: store.Patient, flagged: bool) -> list[tuple[str, str
     return [(n, text) for n in numbers if n != patient.number]
 
 
+def note_alerts(patient: store.Patient, urgent: bool) -> list[tuple[str, str]]:
+    """Who is texted about a new patient note: the clinic always; family contacts too for danger words."""
+    out = _clinic_alerts(patient, urgent)
+    if urgent:
+        for contact in store.family_of(patient.number):
+            c = countries.from_number(contact)
+            out.append((contact, f"{message('family_urgent', c.lang if c else patient.lang)} {patient.number}"))
+    return out
+
+
+def english_for_clinic(words: str, language: str) -> str:
+    """A labelled machine translation of a spoken note for the doctor ('' without AI or for English).
+    The patient's own words stay the record; this only helps a doctor who does not read the language."""
+    if language == "en" or not settings.use_llm:
+        return ""
+    try:
+        english = _ai("Translate this patient's words into plain English. Reply with the translation only.",
+                      words, max_tokens=600)
+    except Exception:  # noqa: BLE001
+        return ""
+    return f'English (machine translation, check with the patient): "{english.strip()[:150]}"'
+
+
 def _report_reply(sender: str, urgent: bool, language: str,
                   patient: store.Patient | None = None, flagged: bool | None = None) -> Reply:
     """The fixed reply to a patient note. The clinic is texted at once (`flagged`: danger words or 'worse').

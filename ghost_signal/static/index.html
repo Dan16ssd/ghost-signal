@@ -491,8 +491,14 @@
     } catch (e) { /* no audio */ }
     return new Promise(r => setTimeout(r, 2100));
   }
-  function speak(text, lang) {
-    if (!soundBox.checked || !('speechSynthesis' in window)) return;
+  function speak(text, lang, audio) {
+    if (!soundBox.checked) return;
+    if (audio) {  // the natural voice the real phone call uses (ElevenLabs)
+      const a = new Audio(audio);
+      a.play().catch(() => speak(text, lang));
+      return;
+    }
+    if (!('speechSynthesis' in window)) return;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang || 'en-US';
     const v = speechSynthesis.getVoices().find(x => x.lang.replace('_', '-').toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
@@ -523,7 +529,7 @@
     document.querySelector('.phone').classList.add('shake');
     setTimeout(() => document.querySelector('.phone').classList.remove('shake'), 1300);
     guide.textContent = '📞 Medicine call! Press 1 if you took it, or ignore it: the ghost calls back in 10 minutes.';
-    ringTone().then(() => speak(c.text, c.voice));
+    ringTone().then(() => speak(c.text, c.voice, c.audio));
     const done = async digit => {
       actions.remove();
       try {
@@ -531,7 +537,7 @@
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ digit }) });
         const data = await r.json();
         const p = document.createElement('div'); p.textContent = '🔊 ' + data.reply; div.appendChild(p);
-        speak(data.reply, data.voice);
+        speak(data.reply, data.voice, data.audio);
         guide.textContent = digit === '1' ? '✔ Dose confirmed. Next call tomorrow at the same time.'
           : 'No answer twice and the family contact gets an SMS.';
       } catch (e) { /* offline */ }
