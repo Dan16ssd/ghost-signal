@@ -30,6 +30,7 @@ _SYMPTOMS: list[tuple[str, re.Pattern]] = [(label, re.compile(pattern, re.I)) fo
     ("vision", r"\b(blurr\w+|blurry|vision)\b|زغللة"),
     ("numbness", r"\b(numb\w*|tingling)\b|تنميل|خدر"),
     ("thirst or urination", r"\b(thirst\w*|urinat\w*)\b|عطش"),
+    ("feeling alone, sad or worried", r"\b(alone|lonely|sad|worried|worrying|anxious|scared|afraid)\b|وحيد|وحدي|حزين|قلق|خائف|ໂດດດ່ຽວ|ເສົ້າ|ກັງວົນ|ຢ້ານ"),
 ]]
 
 # Words that suggest it may be urgent. Only used to put a flag on the note for the clinician.

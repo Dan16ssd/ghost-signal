@@ -8,3 +8,4 @@ tzdata>=2024.1         # time zones on Windows / slim images
 # tests
 pytest>=8
 hypothesis>=6
+elevenlabs>=2.0        # natural Arabic call voice (optional; falls back to Twilio <Say>)

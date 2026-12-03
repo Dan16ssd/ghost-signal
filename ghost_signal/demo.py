@@ -52,6 +52,13 @@ PATIENTS = [
      []),
 ]
 
+# Short courses: sample patient number, drug, times, pill look, box, days ago the course started, course days.
+# Day 3 of 5 is "started 2 days ago, 5 days"; the second course ended 3 days ago.
+COURSES = [
+    (f"{PREFIX}2", "Amoxicillin 500 mg", "08:00,14:00,20:00", "white capsule", "white box with a green stripe", 2, 5),
+    (f"{PREFIX}4", "Cefuroxime 250 mg", "08:00,20:00", "pale pink oval tablet", "orange and white box", 5, 3),
+]
+
 
 def _local(day: datetime, hhmm: str, zone: ZoneInfo) -> float:
     h, m = hhmm.split(":")
@@ -61,6 +68,7 @@ def _local(day: datetime, hhmm: str, zone: ZoneInfo) -> float:
 def seed() -> int:
     """Insert the sample patients. Returns how many were added (0 if they are already there)."""
     if store._run("SELECT 1 FROM patients WHERE number LIKE ? LIMIT 1", (PREFIX + "%",)):
+        _seed_courses()  # a database seeded before courses existed gets them once
         return 0
     zone = ZoneInfo(TZ)
     now = time.time()
@@ -102,7 +110,38 @@ def seed() -> int:
             cid = store.add_clinic_message(pid, text)
             store._run("UPDATE clinic_messages SET created = ? WHERE id = ?", (now - days_ago * 86400, cid))
         added += 1
+    _seed_courses()
     return added
+
+
+def _seed_courses() -> None:
+    """Add the sample short courses that are not there yet (matched by patient and medicine name)."""
+    zone = ZoneInfo(TZ)
+    now = time.time()
+    today = datetime.now(zone).date()
+    for number, drug, times, look, box, ago, total in COURSES:
+        patient = store.patient_by_number(number)
+        if patient is None or store._run("SELECT 1 FROM meds WHERE number = ? AND what = ?", (number, drug)):
+            continue
+        first = today - timedelta(days=ago)
+        starts, ends = meds.course_window(first, total, TZ)
+        color, shape = look.split(" ", 1)
+        mid = store.add_med(number, times, drug, "", patient.lang, TZ, "call", False, patient.id, color, shape, box,
+                            starts=starts, ends=ends)
+        rng = random.Random(f"ghost-signal-course-{drug}")
+        day = datetime(first.year, first.month, first.day)
+        for back in range(total):
+            for hhmm in times.split(","):
+                due = _local(day + timedelta(days=back), hhmm, zone)
+                if due > now:
+                    continue
+                taken = rng.random() < 0.85
+                store._run("INSERT INTO doses (med_id, due, next_try, attempts, state) VALUES (?, ?, ?, ?, ?)",
+                           (mid, due, due, 1 if taken else 2, "confirmed" if taken else "missed"))
+                _call_log(patient.id, mid, patient.name.split()[0], drug, f"Pill: {look}. ", due, taken)
+        nxt = meds.next_due(times, TZ, now, starts, ends)
+        if nxt is not None:
+            store.add_dose(mid, nxt)
 
 
 def _call_log(pid: int, mid: int, first: str, drug: str, look: str, due: float, taken: bool) -> None:

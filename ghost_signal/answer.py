@@ -393,7 +393,10 @@ def finish_dose(d: store.Dose, state: str) -> None:
     store.set_dose_state(d.id, state)
     m = store.med(d.med_id)
     if m is not None:
-        store.add_dose(m.id, meds.next_due(m.times, m.tz, max(d.due, time.time())))
+        # A course has no dose after its last day; then nothing is waiting and the course is finished.
+        nxt = meds.next_due(m.times, m.tz, max(d.due, time.time()), m.starts, m.ends)
+        if nxt is not None:
+            store.add_dose(m.id, nxt)
 
 
 def handle(text: str, sender: str | None = None, country: countries.Country | None = None) -> Reply:

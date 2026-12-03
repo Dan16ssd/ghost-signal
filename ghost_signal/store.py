@@ -80,6 +80,10 @@ _ADDED_COLUMNS = [
     ("patient_reports", "summary", "TEXT NOT NULL DEFAULT ''"),
     ("patient_reports", "urgent", "INTEGER NOT NULL DEFAULT 0"),
     ("patient_reports", "source", "TEXT NOT NULL DEFAULT 'report'"),
+    # A short course (an antibiotic for 3 days): UTC time the course starts and the end of its last day,
+    # both in the patient's time zone. NULL = no course, the medicine repeats until it is stopped.
+    ("meds", "starts", "REAL"),
+    ("meds", "ends", "REAL"),
 ]
 
 
@@ -194,6 +198,8 @@ class Med:
     pill_color: str = ""  # e.g. "white", "pink and white"; typed by the clinic, never rewritten
     pill_shape: str = ""  # e.g. "small round tablet"
     box: str = ""  # e.g. "blue and white box, says Glucophage"
+    starts: float | None = None  # course start (UTC timestamp of local midnight); None = from now
+    ends: float | None = None  # end of the last course day (UTC timestamp); None = ongoing
 
     @property
     def look(self) -> str:
@@ -211,21 +217,29 @@ class Dose:
     state: str  # waiting | confirmed | missed | cancelled
 
 
-_MED_COLS = "id, number, times, what, spoken, lang, tz, channel, locked, patient_id, pill_color, pill_shape, box"
+_MED_COLS = ("id, number, times, what, spoken, lang, tz, channel, locked, patient_id, pill_color, pill_shape, box, "
+             "starts, ends")
 _DOSE_COLS = "id, med_id, due, next_try, attempts, state"
 
 
 def add_med(number: str, times: str, what: str, spoken: str, lang: str, tz: str,
             channel: str = "call", locked: bool = False, patient_id: int | None = None,
-            pill_color: str = "", pill_shape: str = "", box: str = "") -> int:
+            pill_color: str = "", pill_shape: str = "", box: str = "", starts: float | None = None,
+            ends: float | None = None) -> int:
     with _lock:
         cur = _conn().execute(
             "INSERT INTO meds (number, times, what, spoken, lang, tz, channel, locked, patient_id, pill_color, "
-            "pill_shape, box, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "pill_shape, box, starts, ends, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (number, times, what, spoken, lang, tz, channel, int(locked), patient_id, pill_color, pill_shape,
-             box, time.time()),
+             box, starts, ends, time.time()),
         )
         return int(cur.lastrowid)
+
+
+def course_finished(m: Med) -> bool:
+    """A course whose last dose was taken or missed: it has an end date and no dose is waiting.
+    The medicine stays active, so its dose history and call log stay with the patient."""
+    return m.ends is not None and next_dose(m.id) is None
 
 
 def set_channel(number: str, channel: str) -> tuple[int, int]:

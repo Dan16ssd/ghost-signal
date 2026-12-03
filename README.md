@@ -196,6 +196,7 @@ What we learned on Twilio's newer free "Limited trial":
 - Real SMS and voice delivery require a configured Twilio number and public HTTPS URL; without them, the web simulator demonstrates the full workflow locally. On a Twilio trial, only verified numbers can be called or texted, so judges should use the simulator.
 
 **Next:**
+- A conversational AI check-in: the agent talks with the patient by voice, listens for new symptoms and records them for the doctor. It will never give medical advice, diagnose or change a medicine. It only listens, shows kindness and reports to the doctor.
 - Email alerts to the clinician as well as SMS, and schedule the daily check-in instead of sending it by hand.
 - Native speaker review and a bigger symptom and danger word list for Arabic and Lao.
 - Native speaker review of Lao, Arabic, and Tagalog phrasing with the `language-reviewer` Kiro agent.

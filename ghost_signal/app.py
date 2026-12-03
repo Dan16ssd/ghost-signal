@@ -18,7 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, answer, countries, demo, meds, provider, sms, store, twilio_sms
+from . import __version__, answer, countries, demo, eleven, meds, provider, sms, store, twilio_sms
 from . import lang as L
 from .config import settings
 
@@ -212,7 +212,9 @@ def inbox(request: Request) -> dict:
     calls = []
     for d in store.web_rings(sender):
         text, spoken_in, voice = _call_text(d)
-        calls.append({"dose": d.id, "text": text, "spoken_in": spoken_in, "voice": voice})
+        # Arabic: the simulator plays the same natural ElevenLabs clip the real call uses (empty if unavailable).
+        clip = eleven.play_urls([text], spoken_in, str(request.base_url).rstrip("/")).get(text, "")
+        calls.append({"dose": d.id, "text": text, "spoken_in": spoken_in, "voice": voice, "audio": clip})
     texts = store.web_messages(sender)
     return {"messages": texts, "calls": calls}
 
@@ -252,10 +254,14 @@ def press(dose_id: int, body: Press, request: Request) -> dict:
         raise HTTPException(status_code=404)
     script, say_lang, _ = answer.call_voice(m.lang)
     voice = meds.browser_lang(say_lang)
+    base = str(request.base_url).rstrip("/")
+    lang = meds.voice_language(m.lang)
     if body.digit == "1":
         answer.confirm_dose(dose_id, "simulator")
-        return {"reply": script["thanks"], "voice": voice}
-    return {"reply": script["retry"], "voice": voice}
+        text = script["thanks"]
+    else:
+        text = script["retry"]
+    return {"reply": text, "voice": voice, "audio": eleven.play_urls([text], lang, base).get(text, "")}
 
 
 # --- Clinic dashboard -------------------------------------------------------------------
@@ -296,6 +302,9 @@ class PlanMed(BaseModel):
     pill_color: str = Field(default="", max_length=30)  # "white", "pink and white"
     pill_shape: str = Field(default="", max_length=30)  # "small round tablet", "long capsule"
     box: str = Field(default="", max_length=60)  # "blue and white box, says Glucophage"
+    # A short course (an antibiotic for 3 days). Blank = ongoing, repeats until stopped.
+    days: int | None = Field(default=None, ge=1, le=365)
+    start: str = Field(default="", max_length=10)  # clinic local date YYYY-MM-DD; blank = today
 
 
 class NewPatient(BaseModel):
@@ -323,6 +332,41 @@ def _patient_tz(p: store.Patient) -> str:
     return plan[0].tz if plan else countries.timezone(countries.from_number(p.number))
 
 
+def _course(m: PlanMed, tz: str) -> tuple[float | None, float | None]:
+    """(starts, ends) for one medicine; (None, None) for an ongoing one that starts now. A bad or
+    out-of-range date is a 422. The date is the clinic's local date in the patient's time zone."""
+    from datetime import date, datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    text = m.start.strip()
+    today = datetime.now(ZoneInfo(tz)).date()
+    try:
+        if text and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            raise ValueError
+        first = date.fromisoformat(text) if text else today
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Start date must look like 2026-12-05.") from None
+    if not today - timedelta(days=30) <= first <= today + timedelta(days=365):
+        raise HTTPException(status_code=422, detail="Start date must be within the last 30 days or the next year.")
+    if m.days is None:
+        return (meds.course_window(first, 1, tz)[0], None) if first > today else (None, None)
+    starts, ends = meds.course_window(first, m.days, tz)
+    if ends < time.time():
+        raise HTTPException(status_code=422, detail="This course has already ended. Check the start date.")
+    return starts, ends
+
+
+def _course_view(m: store.Med, now: float) -> dict:
+    """What the dashboard shows for a course: dates, days left and whether it is finished."""
+    if m.ends is None:
+        return {"starts": m.starts, "ends": None, "days_left": None, "finished": False}
+    start = m.starts if m.starts is not None else m.ends
+    day, total = meds.course_day(start, m.ends, m.tz, now)
+    finished = store.course_finished(m)  # every dose is done, even if the calendar says a day is left
+    return {"starts": m.starts, "ends": m.ends, "days_left": 0 if finished else max(0, total - max(day, 1) + 1),
+            "finished": finished}
+
+
 def _plan_times(times: list[str]) -> str:
     clean = sorted({t.strip() for t in times})
     if not clean or not all(provider.valid_time(t) for t in clean):
@@ -336,6 +380,7 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
     stats = provider.adherence(store.history(p.id, time.time() - HISTORY_DAYS * 86400), tz)
     upcoming = [d.due for m in plan if (d := store.next_dose(m.id))]
     reports = store.reports_of(p.id)
+    now = time.time()
     return {
         "id": p.id,
         "name": p.name,
@@ -349,7 +394,7 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
         "locked": bool(plan[0].locked) if plan else False,
         "stopped": store.opted_out(p.number),
         "meds": [{"id": m.id, "what": m.what, "times": m.times.split(","), "pill_color": m.pill_color,
-                  "pill_shape": m.pill_shape, "box": m.box,
+                  "pill_shape": m.pill_shape, "box": m.box, **_course_view(m, now),
                   "next": (d.due if (d := store.next_dose(m.id)) else None)} for m in plan],
         "next": min(upcoming) if upcoming else None,
         "family": [{"number": c, "accepted": ok} for c, ok in store.family_status(p.number)]
@@ -434,16 +479,20 @@ def provider_add(body: NewPatient, request: Request) -> dict:
         raise HTTPException(status_code=422, detail="Language must be a code like en, lo, ar.")
     times = [_plan_times(m.times) for m in body.meds]
     tz = countries.timezone(country)
+    courses = [_course(m, tz) for m in body.meds]
     visit = _visit(body.next_visit, tz)
 
     pid = store.add_patient(body.name.strip(), number, lang, visit)
-    for m, t in zip(body.meds, times):
+    for m, t, (starts, ends) in zip(body.meds, times, courses):
         # The clinic's words are the record: no AI reads, translates or rewrites them.
         what = f"{m.drug.strip()} {m.dose.strip()}".strip()[:80]
         med_id = store.add_med(number, t, what, answer.speakable(what, lang), lang, tz,
                                channel=body.channel, locked=body.locked, patient_id=pid,
-                               pill_color=m.pill_color.strip(), pill_shape=m.pill_shape.strip(), box=m.box.strip())
-        store.add_dose(med_id, meds.next_due(t, tz, time.time()))
+                               pill_color=m.pill_color.strip(), pill_shape=m.pill_shape.strip(), box=m.box.strip(),
+                               starts=starts, ends=ends)
+        first_dose = meds.next_due(t, tz, time.time(), starts, ends)
+        if first_dose is not None:
+            store.add_dose(med_id, first_dose)
     welcome = answer.message("plan_welcome", lang)
     if number.startswith("web:"):
         store.web_message(number, welcome)
@@ -672,6 +721,10 @@ def _voice(xml: str) -> Response:
     return Response(xml, media_type="application/xml")
 
 
+async def _say_clip(text: str, lang: str, say_lang: str, voice: str) -> str:
+    """One spoken line as TwiML: the ElevenLabs clip for Arabic when it works, otherwise the Twilio voice."""
+    play = await run_in_threadpool(eleven.play_urls, [text], meds.voice_language(lang), settings.public_base_url)
+    return twilio_sms.voice_twiml([text], say_lang, voice, play=play)
 @app.post("/voice/dose/{dose_id}")
 async def voice_dose(dose_id: int, request: Request) -> Response:
     """Twilio asks what to say when the person answers a medicine call."""
@@ -683,13 +736,25 @@ async def voice_dose(dose_id: int, request: Request) -> Response:
     _check_twilio_call(request, params, m.number)
     script, say_lang, voice = answer.call_voice(m.lang)
     if d.state != "waiting":
-        return _voice(twilio_sms.voice_twiml([script["thanks"]], say_lang, voice))
+        return _voice(await _say_clip(script["thanks"], m.lang, say_lang, voice))
     action = f"{settings.public_base_url}/voice/answer/{dose_id}" if settings.public_base_url \
         else f"/voice/answer/{dose_id}"
     parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m), answer.spoken_looks(m))
     store.log_call(m.id, d.id, "call", "answered", " ".join(parts))
+    play = await run_in_threadpool(eleven.play_urls, [*parts, script["retry"]], meds.voice_language(m.lang),
+                                   settings.public_base_url)  # Arabic only; {} = Twilio <Say>
     return _voice(twilio_sms.voice_twiml(parts, say_lang, voice, gather_action=action,
-                                         after_gather=script["retry"]))
+                                         after_gather=script["retry"], play=play))
+
+
+@app.get("/audio/{name}.mp3")
+def audio_clip(name: str) -> Response:
+    """A cached ElevenLabs clip for Twilio <Play>. The name is an HMAC, so it cannot be guessed."""
+    path = eleven.clip_path(name)
+    if path is None:
+        raise HTTPException(status_code=404)
+    log.info("audio clip fetched (%s)", name[:8])
+    return Response(path.read_bytes(), media_type="audio/mpeg")
 
 
 @app.post("/voice/answer/{dose_id}")
@@ -704,8 +769,8 @@ async def voice_answer(dose_id: int, request: Request) -> Response:
     script, say_lang, voice = answer.call_voice(m.lang)
     if params.get("Digits") == "1":
         answer.confirm_dose(dose_id, "call")
-        return _voice(twilio_sms.voice_twiml([script["thanks"]], say_lang, voice))
-    return _voice(twilio_sms.voice_twiml([script["retry"]], say_lang, voice))
+        return _voice(await _say_clip(script["thanks"], m.lang, say_lang, voice))
+    return _voice(await _say_clip(script["retry"], m.lang, say_lang, voice))
 
 
 @app.post("/sms")

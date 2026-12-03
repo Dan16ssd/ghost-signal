@@ -7,3 +7,4 @@ venv/
 .hypothesis/
 *.db
 *.db-journal
+audio_cache/

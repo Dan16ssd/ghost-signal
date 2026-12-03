@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from .data import load_call_scripts, merge_missing
@@ -51,48 +51,56 @@ SPOKEN_AS = {"lo": "th"}
 SCRIPT = {
     "en": {
         "intro": "Hello, this is Ghost Signal. It is time for your medicine.",
+        "comfort": "I hope you are feeling well today.",
         "press": "Press 1 when you have taken it.",
         "thanks": "Thank you. Stay well.",
         "retry": "We will call you again in ten minutes.",
     },
-    "ar": {
-        "intro": "مرحباً، معك Ghost Signal. حان وقت الدواء.",
-        "press": "اضغط واحد بعد أن تأخذ الدواء.",
-        "thanks": "شكراً لك. نتمنى لك الصحة.",
-        "retry": "سنتصل بك مرة أخرى بعد عشر دقائق.",
+    "ar": {  # Egyptian-friendly; spoken by an ElevenLabs voice when available
+        "intro": "معاك تذكير من عيادة الدكتور. خد الدوا بتاعك دلوقتي.",
+        "comfort": "أتمنى تكون بخير النهارده.",
+        "press": "لو خدته، اضغط واحد.",
+        "thanks": "شكراً ليك. ربنا يديك الصحة.",
+        "retry": "هنتصل بيك تاني بعد عشر دقايق.",
     },
     "es": {
         "intro": "Hola, le habla Ghost Signal. Es hora de su medicina.",
+        "comfort": "Espero que se sienta bien hoy.",
         "press": "Pulse 1 cuando la haya tomado.",
         "thanks": "Gracias. Cuídese mucho.",
         "retry": "Le volveremos a llamar en diez minutos.",
     },
     "fr": {
         "intro": "Bonjour, ici Ghost Signal. C'est l'heure de votre médicament.",
+        "comfort": "J'espère que vous allez bien aujourd'hui.",
         "press": "Appuyez sur 1 quand vous l'avez pris.",
         "thanks": "Merci. Prenez soin de vous.",
         "retry": "Nous vous rappellerons dans dix minutes.",
     },
     "pt": {
         "intro": "Olá, aqui é o Ghost Signal. Está na hora do seu remédio.",
+        "comfort": "Espero que você esteja bem hoje.",
         "press": "Aperte 1 quando tiver tomado.",
         "thanks": "Obrigado. Cuide-se.",
         "retry": "Vamos ligar de novo em dez minutos.",
     },
     "hi": {
         "intro": "नमस्ते, यह Ghost Signal है। आपकी दवा का समय हो गया है।",
+        "comfort": "मुझे आशा है कि आप आज अच्छा महसूस कर रहे हैं।",
         "press": "दवा लेने के बाद 1 दबाएँ।",
         "thanks": "धन्यवाद। अपना ध्यान रखें।",
         "retry": "हम दस मिनट बाद फिर फ़ोन करेंगे।",
     },
     "tl": {
         "intro": "Magandang araw po, ito ang Ghost Signal. Oras na po ng inyong gamot.",
+        "comfort": "Sana po ay maayos ang pakiramdam ninyo ngayon.",
         "press": "Pindutin ang 1 kapag nainom na po ninyo.",
         "thanks": "Salamat po. Ingat po kayo.",
         "retry": "Tatawag po ulit kami makalipas ang sampung minuto.",
     },
     "th": {  # also what Lao speakers hear
         "intro": "สวัสดีค่ะ นี่คือโกสต์ซิกแนล ถึงเวลากินยาแล้วค่ะ",
+        "comfort": "หวังว่าวันนี้คุณจะสบายดีนะคะ",
         "press": "กินยาแล้ว กดหนึ่งค่ะ",
         "thanks": "ขอบคุณค่ะ ดูแลสุขภาพนะคะ",
         "retry": "จะโทรมาอีกครั้งในสิบนาทีค่ะ",
@@ -169,9 +177,15 @@ def parse_ai_reply(reply: str | None) -> tuple[list[str], str] | None:
     return times, what
 
 
-def next_due(times: str, tz: str, after: float) -> float:
-    """Next of the daily local `times` ('08:00,20:00') strictly after the Unix time `after`."""
+def next_due(times: str, tz: str, after: float, starts: float | None = None,
+             ends: float | None = None) -> float | None:
+    """Next of the daily local `times` ('08:00,20:00') strictly after the Unix time `after`.
+
+    A course starts at `starts` (the first time on or after it) and has no dose after `ends`;
+    then the answer is None. Without them the medicine repeats forever."""
     zone = ZoneInfo(tz)
+    if starts is not None and after < starts:
+        after = starts - 1  # a dose exactly at the start (00:00) still counts
     start = datetime.fromtimestamp(after, zone)
     for day in range(0, 3):
         date = (start + timedelta(days=day)).date()
@@ -179,8 +193,27 @@ def next_due(times: str, tz: str, after: float) -> float:
             h, m = map(int, t.split(":"))
             candidate = datetime(date.year, date.month, date.day, h, m, tzinfo=zone).timestamp()
             if candidate > after:
-                return candidate
+                return None if ends is not None and candidate > ends else candidate
     raise ValueError("no time found")  # unreachable for valid times
+
+
+def course_window(first_day: date, days: int, tz: str) -> tuple[float, float]:
+    """(starts, ends) of a course of `days` days from the local date `first_day`: local midnight of the
+    first day, and the last second of the last day. Whole local dates, so a daylight-saving change
+    inside the course never adds or drops a day."""
+    zone = ZoneInfo(tz)
+    starts = datetime(first_day.year, first_day.month, first_day.day, tzinfo=zone).timestamp()
+    end_day = first_day + timedelta(days=days)
+    return starts, datetime(end_day.year, end_day.month, end_day.day, tzinfo=zone).timestamp() - 1
+
+
+def course_day(starts: float, ends: float, tz: str, now: float) -> tuple[int, int]:
+    """(day number, total days) of a course on the local date of `now`; the number is 0 before the
+    first day and larger than the total after the last."""
+    zone = ZoneInfo(tz)
+    first = datetime.fromtimestamp(starts, zone).date()
+    last = datetime.fromtimestamp(ends, zone).date()
+    return (datetime.fromtimestamp(now, zone).date() - first).days + 1, (last - first).days + 1
 
 
 def call_parts(language: str, spoken_what: str, script: dict[str, str], name: str = "",
@@ -188,6 +221,8 @@ def call_parts(language: str, spoken_what: str, script: dict[str, str], name: st
     """What the voice says when the phone is answered. A clinic plan starts with the patient's name,
     and says what the pill and box look like when the clinic wrote it down ('Pill: white round.')."""
     parts = [f"{name}."] if name else []
+    if script.get("comfort"):  # a fixed warm line, never about health or treatment
+        parts.append(script["comfort"])
     parts.append(script["intro"])
     if spoken_what:
         parts.append(spoken_what)

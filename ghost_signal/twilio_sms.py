@@ -67,16 +67,20 @@ def place_call(to: str, twiml_url: str) -> None:
 
 
 def voice_twiml(parts: list[str], language: str, voice: str, gather_action: str | None = None,
-                after_gather: str | None = None) -> str:
-    """Spoken TwiML. With `gather_action`, the speech waits for one key press sent to that URL."""
-    say = "".join(
-        f'<Say language="{escape(language)}" voice="{escape(voice)}">{escape(p)}</Say><Pause length="1"/>'
-        for p in parts
-    )
+                after_gather: str | None = None, play: dict[str, str] | None = None) -> str:
+    """Spoken TwiML. With `gather_action`, the speech waits for one key press sent to that URL.
+    `play` maps a text to an mp3 URL (ElevenLabs): that text is played instead of spoken with <Say>."""
+    play = play or {}
+
+    def speak(text: str) -> str:
+        if text in play:
+            return f"<Play>{escape(play[text])}</Play>"
+        return f'<Say language="{escape(language)}" voice="{escape(voice)}">{escape(text)}</Say>'
+
+    say = "".join(f'{speak(p)}<Pause length="1"/>' for p in parts)
     if gather_action:
         body = (f'<Gather numDigits="1" timeout="8" action="{escape(gather_action)}" method="POST">{say}</Gather>'
-                + (f'<Say language="{escape(language)}" voice="{escape(voice)}">{escape(after_gather)}</Say>'
-                   if after_gather else ""))
+                + (speak(after_gather) if after_gather else ""))
     else:
         body = say
     return f'<?xml version="1.0" encoding="UTF-8"?><Response>{body}</Response>'

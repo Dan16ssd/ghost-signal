@@ -523,7 +523,7 @@
     document.querySelector('.phone').classList.add('shake');
     setTimeout(() => document.querySelector('.phone').classList.remove('shake'), 1300);
     guide.textContent = '📞 Medicine call! Press 1 if you took it, or ignore it: the ghost calls back in 10 minutes.';
-    ringTone().then(() => speak(c.text, c.voice));
+    ringTone().then(() => { if (c.audio && soundBox.checked) { new Audio(c.audio).play().catch(() => speak(c.text, c.voice)); } else { speak(c.text, c.voice); } });
     const done = async digit => {
       actions.remove();
       try {
@@ -531,7 +531,7 @@
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ digit }) });
         const data = await r.json();
         const p = document.createElement('div'); p.textContent = '🔊 ' + data.reply; div.appendChild(p);
-        speak(data.reply, data.voice);
+        if (data.audio && soundBox.checked) { new Audio(data.audio).play().catch(() => speak(data.reply, data.voice)); } else { speak(data.reply, data.voice); }
         guide.textContent = digit === '1' ? '✔ Dose confirmed. Next call tomorrow at the same time.'
           : 'No answer twice and the family contact gets an SMS.';
       } catch (e) { /* offline */ }

@@ -162,7 +162,7 @@ MESSAGES = {
         "care_visit": "Your next clinic visit is",
         "care_urgent": "This may be urgent. Call your emergency number or go to the nearest hospital now. Your words were sent to your clinic.",
         "family_urgent": "Ghost Signal: urgent health message from",
-        "care_report_saved": "Your note was sent to your clinic. Ghost Signal cannot diagnose or change medicine. If this feels urgent or severe, seek emergency care now.",
+        "care_report_saved": "Thank you for telling us. We care about how you feel. Your note was sent to your clinic. Ghost Signal cannot diagnose or change medicine. If this feels urgent or severe, seek emergency care now.",
     },
     "lo": {
         "help": "GHOST SIGNAL ເຕືອນກິນຢາ. MEDS 8am <ຢາ> = ໂທທຸກມື້. MEDS LIST. ກິນແລ້ວຕອບ 1. NEXT VISIT. REPORT <ອາການ>. STOP/START",
@@ -199,7 +199,7 @@ MESSAGES = {
         "care_visit": "ວັນນັດຄັ້ງຕໍ່ໄປຂອງທ່ານແມ່ນ",
         "care_urgent": "ອາການນີ້ອາດດ່ວນ. ກະລຸນາໂທຫາເບີສຸກເສີນ ຫຼື ໄປໂຮງໝໍໃກ້ທີ່ສຸດດຽວນີ້. ສົ່ງຂໍ້ຄວາມຂອງທ່ານຫາຄລີນິກແລ້ວ.",
         "family_urgent": "Ghost Signal: ມີຂໍ້ຄວາມສຸຂະພາບດ່ວນຈາກ",
-        "care_report_saved": "ສົ່ງຂໍ້ຄວາມຂອງທ່ານຫາຄລີນິກແລ້ວ. Ghost Signal ບໍ່ສາມາດບອກພະຍາດ ຫຼື ປ່ຽນຢາ. ຖ້າອາການດ່ວນ ຫຼື ຮຸນແຮງ, ກະລຸນາໄປຫາການຮັກສາສຸກເສີນທັນທີ.",
+        "care_report_saved": "ຂອບໃຈທີ່ບອກພວກເຮົາ. ພວກເຮົາໃສ່ໃຈວ່າທ່ານຮູ້ສຶກແນວໃດ. ສົ່ງຂໍ້ຄວາມຂອງທ່ານຫາຄລີນິກແລ້ວ. Ghost Signal ບໍ່ສາມາດບອກພະຍາດ ຫຼື ປ່ຽນຢາ. ຖ້າອາການດ່ວນ ຫຼື ຮຸນແຮງ, ກະລຸນາໄປຫາການຮັກສາສຸກເສີນທັນທີ.",
     },
     "ar": {
         "help": "GHOST SIGNAL يذكّرك بدوائك. MEDS 8am <دواء> = اتصال يومي. MEDS LIST. أرسل 1 بعد أخذه. NEXT VISIT. REPORT <ما تغيّر>. STOP/START",
@@ -236,7 +236,7 @@ MESSAGES = {
         "care_visit": "موعدك القادم في العيادة هو",
         "care_urgent": "قد تكون حالتك عاجلة. اتصل برقم الطوارئ أو اذهب إلى أقرب مستشفى الآن. تم إرسال كلماتك إلى عيادتك.",
         "family_urgent": "Ghost Signal: رسالة صحية عاجلة من",
-        "care_report_saved": "تم إرسال ملاحظتك إلى عيادتك. لا يستطيع Ghost Signal التشخيص أو تغيير الدواء. إذا كانت الحالة عاجلة أو شديدة، اطلب رعاية طارئة الآن.",
+        "care_report_saved": "شكراً لإخبارنا. نهتم بما تشعر به. تم إرسال ملاحظتك إلى عيادتك. لا يستطيع Ghost Signal التشخيص أو تغيير الدواء. إذا كانت الحالة عاجلة أو شديدة، اطلب رعاية طارئة الآن.",
     },
 }
 

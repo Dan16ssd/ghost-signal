@@ -139,7 +139,7 @@ def test_arabic_call_uses_arabic_voice(monkeypatch):
     dose_id = _due_now(EGYPT)
     appmod.run_doses()
     xml = TestClient(appmod.app).post(f"/voice/dose/{dose_id}").text
-    assert 'language="arb"' in xml and "حان وقت الدواء" in xml and "دواء الضغط" in xml
+    assert 'language="arb"' in xml and "تذكير من عيادة الدكتور" in xml and "دواء الضغط" in xml
 
 
 def test_no_answer_retries_then_alerts_family(monkeypatch):
