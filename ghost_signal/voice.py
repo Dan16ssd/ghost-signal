@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import threading
+import time
 from collections import OrderedDict
 
 import httpx
@@ -60,6 +61,8 @@ SCRIPT = {
 _lock = threading.Lock()
 _texts: OrderedDict[str, tuple[str, str]] = OrderedDict()  # clip key -> (text, language)
 _clips: OrderedDict[str, bytes] = OrderedDict()             # clip key -> mp3
+_broken_until = 0.0  # after a failed voice request, calls use Twilio's voices for a while (no "application error")
+BREAK_SECONDS = 600
 
 
 def enabled() -> bool:
@@ -72,7 +75,15 @@ def script(language: str) -> dict[str, str]:
 
 def speaks(language: str) -> bool:
     """The natural voice is used for this language (it has hand-written lines here)."""
-    return enabled() and language in SCRIPT
+    return enabled() and language in SCRIPT and time.time() >= _broken_until
+
+
+def ready(text: str, language: str) -> bool:
+    """The audio for this line exists (or can be made now). False if the voice service fails."""
+    try:
+        return audio(clip_key(text, language)) is not None
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def clip_key(text: str, language: str) -> str:
@@ -104,6 +115,7 @@ def audio(key: str) -> bytes | None:
     if line is None:
         return None
     text, language = line
+    global _broken_until
     r = httpx.post(
         TTS_URL.format(voice=settings.elevenlabs_voice_id),
         params={"output_format": "mp3_44100_64"},
@@ -112,7 +124,14 @@ def audio(key: str) -> bytes | None:
               "voice_settings": {"stability": 0.6, "similarity_boost": 0.75, "speed": 0.9}},  # slower, older ears
         timeout=30,
     )
-    r.raise_for_status()
+    try:
+        r.raise_for_status()
+    except Exception:
+        _broken_until = time.time() + BREAK_SECONDS  # wrong key or voice id, no credits, outage
+        log.error("ElevenLabs voice failed (%s); using Twilio voices for %s min", getattr(r, "status_code", "?"),
+                  BREAK_SECONDS // 60)
+        raise
+    _broken_until = 0.0
     with _lock:
         _clips[key] = r.content
         while len(_clips) > MAX_CLIPS:

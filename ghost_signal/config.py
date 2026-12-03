@@ -44,7 +44,7 @@ class Settings:
     provider_key: str = os.getenv("GHOST_PROVIDER_KEY", "")
     # Natural call voice and spoken patient notes (ElevenLabs). No key -> Twilio voices, no recording.
     elevenlabs_api_key: str = os.getenv("ELEVENLABS_API_KEY", "")
-    elevenlabs_voice_id: str = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnJCHHMD")  # a premade voice
+    elevenlabs_voice_id: str = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL")  # a premade voice
     elevenlabs_model: str = os.getenv("ELEVENLABS_MODEL", "eleven_v4")  # speaks Lao (lo)
     elevenlabs_stt_model: str = os.getenv("ELEVENLABS_STT_MODEL", "scribe_v3")
     # Clinic phones that get an SMS the moment a patient sends a note, e.g. "+201001234567,+201112223334".

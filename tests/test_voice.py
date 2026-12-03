@@ -153,3 +153,19 @@ def test_danger_words_in_the_conversation_skip_the_ai(natural, monkeypatch):
     texts = [t for t, _ in voice._texts.values()]
     assert lang.MESSAGES["lo"]["care_urgent"] in texts  # the fixed emergency line was spoken
     assert store.reports_of(pid)[0].urgent
+
+
+def test_a_failing_voice_falls_back_to_twilio_voices(natural, monkeypatch):
+    class NotFound:
+        status_code = 404
+
+        def raise_for_status(self):
+            raise RuntimeError("voice_not_found")
+
+    monkeypatch.setattr(voice.httpx, "post", lambda url, **kw: NotFound())
+    monkeypatch.setattr(voice, "_broken_until", 0.0)
+    _lao_patient()
+    dose_id = _due_now(LAOS)
+    appmod.run_doses()  # preparing the clips fails -> no ElevenLabs audio in this call
+    xml = TestClient(appmod.app).post(f"/voice/dose/{dose_id}", data={"CallSid": "CA1"}).text
+    assert "<Say" in xml and "/voice/clip/" not in xml

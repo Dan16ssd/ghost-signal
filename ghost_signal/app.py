@@ -821,10 +821,12 @@ async def voice_wait(dose_id: int, n: int, t: int, request: Request) -> Response
         reply = (voice.script(talk.lang)["heard"], True)  # the agent took too long: end kindly
     say, end = reply
     clip = voice.clip_url(say, talk.lang)
+    if not voice.ready(say, talk.lang):  # the voice failed mid-call: end the talk cleanly, keep the note
+        end, clip = True, None
     if end:
         for to, body in conversation.save(dose_id):
             _send(to, body)
-        return _voice(twilio_sms.play_twiml([clip]))
+        return _voice(twilio_sms.play_twiml([clip] if clip else []))
     return _voice(twilio_sms.record_twiml([clip], f"{base}/voice/turn/{dose_id}?n={n + 1}"))
 
 
