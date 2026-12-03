@@ -150,7 +150,7 @@ def test_danger_words_in_the_conversation_skip_the_ai(natural, monkeypatch):
     c.post(f"/voice/answer/{dose_id}", data={"CallSid": "CA1", "Digits": "1"})
     c.post(f"/voice/turn/{dose_id}?n=1", data={"CallSid": "CA1", "RecordingUrl": "https://api.twilio.com/x/RE1"})
     assert "<Hangup/>" in c.post(f"/voice/wait/{dose_id}?n=1&t=0", data={"CallSid": "CA1"}).text
-    texts = [t for t, _ in voice._texts.values()]
+    texts = [t for t, *_ in voice._texts.values()]
     assert lang.MESSAGES["lo"]["care_urgent"] in texts  # the fixed emergency line was spoken
     assert store.reports_of(pid)[0].urgent
 
@@ -169,3 +169,44 @@ def test_a_failing_voice_falls_back_to_twilio_voices(natural, monkeypatch):
     appmod.run_doses()  # preparing the clips fails -> no ElevenLabs audio in this call
     xml = TestClient(appmod.app).post(f"/voice/dose/{dose_id}", data={"CallSid": "CA1"}).text
     assert "<Say" in xml and "/voice/clip/" not in xml
+
+
+def test_english_agent_talks_first_and_hears_speech_without_a_key(natural, monkeypatch):
+    from ghost_signal import answer, conversation
+    from ghost_signal.config import Settings
+    monkeypatch.setattr(answer, "settings", Settings(use_llm=True, max_segments=3))
+    replies = iter(['{"say": "Glad you took it. Since when have your feet felt like this?", "took": true, "end": false}',
+                    '{"say": "Thank you, I will tell your doctor.", "took": true, "end": true}',
+                    "Took Metformin. Odd tingling in both feet for two days."])
+    monkeypatch.setattr(answer, "_ai", lambda system, user, max_tokens=0: next(replies))
+    us = "+12025550123"
+    pid = store.add_patient("Noy", us, "en")
+    store.add_med(us, "08:00", "Metformin 500 mg", "", "en", "America/New_York", patient_id=pid)
+    store.add_dose(store.plan_of(pid)[0].id, 0)
+    dose_id = _due_now(us)
+    appmod.run_doses()
+    c = TestClient(appmod.app)
+    xml = c.post(f"/voice/dose/{dose_id}", data={"CallSid": "CA1"}).text
+    assert '<Gather input="speech" language="en-US"' in xml and "<Record" not in xml  # no key, no beep
+    assert any("Have you taken it yet?" in t for t, *_ in voice._texts.values())
+
+    c.post(f"/voice/turn/{dose_id}?n=1", data={"CallSid": "CA1",
+                                               "SpeechResult": "Yes I took it, but my feet feel weird"})
+    assert store.dose(dose_id).state == "confirmed"  # the AI understood "I took it"
+    xml = c.post(f"/voice/wait/{dose_id}?n=1&t=0", data={"CallSid": "CA1"}).text
+    assert '<Gather input="speech"' in xml and f"?n=2" in xml
+
+    c.post(f"/voice/turn/{dose_id}?n=2", data={"CallSid": "CA1", "SpeechResult": "Two days now"})
+    assert "<Hangup/>" in c.post(f"/voice/wait/{dose_id}?n=2&t=0", data={"CallSid": "CA1"}).text
+    (note,) = store.reports_of(pid)
+    assert note.body == "Yes I took it, but my feet feel weird / Two days now"
+    assert "Said the medicine was taken." in note.summary and "numbness or odd feeling" in note.summary
+
+
+def test_the_demo_form_picks_language_and_voice(natural, monkeypatch):
+    monkeypatch.setattr(appmod, "settings", dataclasses.replace(appmod.settings, demo_numbers=(LAOS,)))
+    monkeypatch.setattr(voice, "_chosen", "")
+    r = TestClient(appmod.app).post("/api/real-call", json={"number": LAOS, "lang": "en", "voice": "george",
+                                                             "what": "Metformin 500 mg", "name": "Noy"})
+    assert r.status_code == 200 and r.json()["lang"] == "en"
+    assert voice.voice_id() == voice.VOICES["george"][1]

@@ -1,4 +1,8 @@
-"""A short spoken conversation after the patient confirms the medicine (press 1).
+"""The medicine call as a short spoken conversation with the agent (no key press needed).
+
+The agent reminds the patient (name, medicine, how the pill looks: from the clinic's record), asks whether
+they took it and how they feel, then listens. The AI decides from the answer whether the dose was taken
+(pressing 1 also counts).
 
 Each turn: the patient speaks after a beep -> ElevenLabs Scribe writes it down -> the AI (Vultr) writes a
 short, warm reply in the patient's language -> ElevenLabs speaks it. At most MAX_TURNS answers, then the
@@ -27,20 +31,22 @@ from .config import settings
 
 log = logging.getLogger("ghost_signal.conversation")
 
-MAX_TURNS = 3
+MAX_TURNS = 4
 WAIT_TRIES = 12  # x 2 s of waiting for a reply before the call ends politely
 
 LANG_NAMES = {"lo": "Lao", "en": "English", "ar": "Arabic (Egyptian, simple)", "th": "Thai"}
 
-PROMPT = """You are Ghost Signal, a warm voice calling {name}, an older patient, on a basic phone.
-They just confirmed taking their medicine ({meds}). Now you check how they feel, for their clinic.
+PROMPT = """You are Ghost Signal, a warm voice agent phoning {name}, an older patient, for their clinic.
+You reminded them to take {meds} and asked: have you taken it, and how do you feel today?
 Rules:
-- Reply ONLY in {language}, in 1 or 2 short, simple, kind sentences that sound natural when spoken.
-- Listen. Ask at most one gentle follow-up question about their symptom (since when, how bad, where).
-- Never diagnose, never name a disease, never give medicine or dose advice. Say the doctor will be told.
-- If they say they are fine and nothing else, thank them and end.
-- End the call when you have enough to tell the doctor, or after turn {max_turns}.
-Answer with JSON only: {{"say": "<your words>", "end": true or false}}"""
+- Reply ONLY in {language}, in 1 or 2 short, simple, kind sentences that sound natural when spoken aloud.
+- If they have not taken it yet, gently ask them to take it now, as their clinic prescribed.
+- If they mention a symptom, ask at most one gentle follow-up (since when, how bad, where).
+- Never diagnose, never name a disease, never give medicine or dose advice. Say their doctor will be told.
+- If they are fine, thank them warmly and end.
+- End when you know whether they took it and have what the doctor needs, or at turn {max_turns}.
+Answer with JSON only: {{"say": "<your words>", "took": true, false or null, "end": true or false}}
+("took": true only if they clearly said they took the medicine.)"""
 
 SUMMARY_PROMPT = ("Summarize what this patient said on a medicine check-in call for their doctor, in plain "
                   "English, in one or two sentences. Facts only, no diagnosis, no advice.")
@@ -48,12 +54,14 @@ SUMMARY_PROMPT = ("Summarize what this patient said on a medicine check-in call 
 
 @dataclass
 class Talk:
+    dose_id: int
     patient_id: int
     number: str
     lang: str
     turns: list[tuple[str, str]] = field(default_factory=list)  # (patient said, agent said)
     replies: dict[int, tuple[str, bool] | None] = field(default_factory=dict)  # turn -> (say, end) when ready
     urgent: bool = False
+    took: bool = False
     saved: bool = False
     started: float = field(default_factory=time.time)
 
@@ -69,7 +77,7 @@ def available(lang: str) -> bool:
 
 def start(dose_id: int, patient_id: int, number: str, lang: str) -> None:
     with _lock:
-        _talks[dose_id] = Talk(patient_id, number, lang)
+        _talks[dose_id] = Talk(dose_id, patient_id, number, lang)
         for old in [k for k, t in _talks.items() if time.time() - t.started > 3600]:
             _talks.pop(old, None)
 
@@ -78,15 +86,16 @@ def get(dose_id: int) -> Talk | None:
     return _talks.get(dose_id)
 
 
-def heard(dose_id: int, turn: int, recording_url: str) -> None:
-    """Background: the patient's answer for `turn` -> words -> the agent's reply (stored for /voice/wait)."""
+def heard(dose_id: int, turn: int, recording_url: str = "", words: str | None = None) -> None:
+    """Background: the patient's answer for `turn` (Twilio's words, or a recording to write down)
+    -> the agent's reply (stored for /voice/wait)."""
     talk = _talks.get(dose_id)
     if talk is None:
         return
     with _lock:
         talk.replies[turn] = None
-    words = ""
-    for attempt in range(4):  # the recording file can take a moment to be ready
+    words = (words or "").strip()
+    for attempt in range(4 if recording_url and not words else 0):  # the file can take a moment to be ready
         try:
             words = voice.transcribe(twilio_sms.download_recording(recording_url, talk.number), talk.lang)
             break
@@ -95,6 +104,8 @@ def heard(dose_id: int, turn: int, recording_url: str) -> None:
                 log.exception("could not write down turn %s", turn)
             time.sleep(1.0)
     say, end = _reply(talk, words, turn)
+    if talk.took:
+        answer.confirm_dose(dose_id, "call")  # once; later calls do nothing
     with _lock:
         talk.turns.append((words, say))
         talk.replies[turn] = (say, end)
@@ -109,7 +120,7 @@ def _reply(talk: Talk, words: str, turn: int) -> tuple[str, bool]:
         return answer.message("care_urgent", talk.lang), True
     patient = store.patient(talk.patient_id)
     meds = ", ".join(m.what for m in store.plan_of(talk.patient_id)) or "their medicine"
-    history = "\n".join(f"Patient: {p}\nYou: {a}" for p, a in talk.turns)
+    history = "\n".join(f"Patient: {p}\nYou: {a}" for p, a in talk.turns if p)
     try:
         raw = answer._ai(PROMPT.format(name=(patient.name if patient else "the patient"), meds=meds,
                                        language=LANG_NAMES.get(talk.lang, talk.lang), max_turns=MAX_TURNS),
@@ -117,6 +128,7 @@ def _reply(talk: Talk, words: str, turn: int) -> tuple[str, bool]:
         data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
         say = str(data.get("say", "")).strip()[:300]
         end = bool(data.get("end")) or turn >= MAX_TURNS
+        talk.took = talk.took or data.get("took") is True
     except Exception:  # noqa: BLE001 - AI down or odd reply: fixed lines keep the call going
         log.exception("conversation reply failed")
         say, end = "", True
@@ -147,7 +159,9 @@ def save(dose_id: int) -> list[tuple[str, str]]:
             ).strip()[:160]
         except Exception:  # noqa: BLE001
             english = ""
-    summary = " ".join(x for x in [f"Spoken check-in on the medicine call ({len(said)} answers).", note, english] if x)
+    took = "Said the medicine was taken." if talk.took else "Did not confirm taking the medicine."
+    summary = " ".join(x for x in [f"Spoken check-in on the medicine call ({len(said)} answers).", took, note,
+                                   english] if x)
     store.add_patient_report(talk.patient_id, words, summary, urgent, "call")
     patient = store.patient(talk.patient_id)
     return answer.note_alerts(patient, urgent) if patient else []

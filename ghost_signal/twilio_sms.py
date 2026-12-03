@@ -92,6 +92,21 @@ def record_twiml(urls: list[str], action: str) -> str:
             f'playBeep="true" trim="trim-silence" action="{escape(action)}" method="POST"/></Response>')
 
 
+# Languages Twilio's own speech recognition hears. Others (Lao) are recorded and written down by ElevenLabs.
+SPEECH_LANGS = {"en": "en-US", "ar": "ar-EG", "th": "th-TH"}
+
+
+def listen_twiml(urls: list[str], action: str, language: str) -> str:
+    """Play, then listen to the caller. Speech recognition (no beep, words posted as SpeechResult) where
+    Twilio knows the language; a recording after a beep otherwise."""
+    if language not in SPEECH_LANGS:
+        return record_twiml(urls, action)
+    play = "".join(f"<Play>{escape(u)}</Play>" for u in urls)
+    return (f'<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" '
+            f'language="{SPEECH_LANGS[language]}" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" '
+            f'action="{escape(action)}" method="POST">{play}</Gather></Response>')
+
+
 def redirect_twiml(urls: list[str], url: str, pause: int = 1) -> str:
     """Play (optional), wait a moment, then ask `url` again what to do (the reply is being prepared)."""
     play = "".join(f"<Play>{escape(u)}</Play>" for u in urls)

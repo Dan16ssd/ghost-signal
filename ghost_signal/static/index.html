@@ -261,6 +261,25 @@
         <form class="realcall" id="realcall" aria-label="Ring a real phone">
           <input id="realname" type="text" maxlength="40" placeholder="Name (optional)" aria-label="Name the agent says">
           <input id="realnum" type="tel" placeholder="+856 20 ..." autocomplete="tel" aria-label="Your phone number">
+          <input id="realwhat" type="text" maxlength="60" placeholder="Medicine, e.g. Metformin 500 mg" aria-label="Medicine">
+          <select id="reallang" aria-label="Call language">
+            <option value="">Language: from the number</option>
+            <option value="en">English</option>
+            <option value="lo">Lao</option>
+            <option value="ar">Arabic</option>
+          </select>
+          <select id="realvoice" aria-label="Agent voice">
+            <option value="sarah">Voice: Sarah, calm woman</option>
+            <option value="laura">Laura, bright woman</option>
+            <option value="alice">Alice, clear British woman</option>
+            <option value="matilda">Matilda, warm woman</option>
+            <option value="george">George, warm British man</option>
+            <option value="charlie">Charlie, friendly man</option>
+            <option value="roger">Roger, easy-going man</option>
+            <option value="liam">Liam, young man</option>
+            <option value="river">River, calm neutral voice</option>
+            <option value="callum">Callum, husky man</option>
+          </select>
           <button type="submit">Call me in 1 min</button>
           <div id="realmsg" class="meta" role="status"></div>
         </form>
@@ -435,9 +454,12 @@
     try {
       const r = await fetch('/api/real-call', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ number: document.getElementById('realnum').value,
-                               name: document.getElementById('realname').value }) });
+                               name: document.getElementById('realname').value,
+                               what: document.getElementById('realwhat').value,
+                               lang: document.getElementById('reallang').value,
+                               voice: document.getElementById('realvoice').value }) });
       const data = await r.json();
-      msg.textContent = r.ok ? '✅ ' + data.reply + ' (pick up, then press 1)' : '⛔ ' + (data.detail || 'Not allowed');
+      msg.textContent = r.ok ? '✅ ' + data.reply + ' (pick up and talk to the agent after the beep)' : '⛔ ' + (data.detail || 'Not allowed');
     } catch (err) { msg.textContent = 'No signal. Try again.'; }
   });
   document.getElementById('send').addEventListener('click', () => send(input.value));

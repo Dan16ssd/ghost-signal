@@ -79,7 +79,7 @@ def run_doses(now: float | None = None) -> int:
         if voice.speaks(m.lang):
             s = voice.script(m.lang)
             voice.prepare([(" ".join(_natural_parts(m)), m.lang)] +
-                          [(s[k], m.lang) for k in ("retry", "thanks", "ask", "heard")])
+                          [(s[k], m.lang) for k in ("retry", "thanks", "ask", "heard", "wait", "again")])
         voice_ok = (settings.twilio_can_send and settings.voice_calls and settings.public_base_url
                     and meds.can_call(m.lang) and store.used_today("call") < settings.max_calls_per_day)
         if voice_ok:
@@ -203,12 +203,18 @@ def _first_name(m: store.Med) -> str:
     return p.name.split()[0]
 
 
+def _talks(m: store.Med) -> bool:
+    """This call is a conversation with the agent (clinic patient, natural voice and AI all available)."""
+    return bool(m.patient_id) and not m.number.startswith(("web:", "demo:")) and conversation.available(m.lang)
+
+
 def _natural_parts(m: store.Med) -> list[str]:
-    """What the natural (ElevenLabs) voice says: name, medicine and look in the person's own language."""
+    """What the natural (ElevenLabs) voice says: name, medicine and look in the person's own language.
+    In a conversation it ends with a question instead of 'press 1'."""
     s = voice.script(m.lang)
     name = _first_name(m)
     return [p for p in [f"{name}." if name else "", s["intro"], f"{m.what}.", *answer.look_lines(m, m.lang),
-                        s["press"]] if p]
+                        s["check"] if _talks(m) else s["press"]] if p]
 
 
 def _spoken_name(m: store.Med) -> str:
@@ -244,6 +250,8 @@ class RealCall(BaseModel):
     number: str = Field(max_length=20)
     what: str = Field(default="", max_length=60)
     name: str = Field(default="", max_length=40)
+    lang: str = Field(default="", max_length=5)    # '' = the phone's country language
+    voice: str = Field(default="", max_length=20)  # a name from voice.VOICES
 
 
 @app.post("/api/real-call")
@@ -259,6 +267,9 @@ def real_call(body: RealCall) -> dict:
     r = answer.handle(f"MEDS in 1 min {what}", sender=number)
     country = countries.from_number(number)
     lang = country.lang if country and meds.can_call(country.lang) else r.lang
+    if body.lang in voice.SCRIPT:  # the demo can choose the call language (e.g. English for judges)
+        lang = body.lang
+    voice.choose(body.voice)
     store.set_meds_lang(number, lang)  # the call speaks the phone's country language (Laos -> Lao, heard in Thai)
     # A demo phone is a clinic patient too, so the call can ask how they feel and the answer reaches the dashboard.
     patient = store.patient_by_number(number)
@@ -734,6 +745,10 @@ async def voice_dose(dose_id: int, request: Request) -> Response:
             return _voice(twilio_sms.play_twiml([voice.clip_url(s["thanks"], m.lang)]))
         line = " ".join(_natural_parts(m))
         store.log_call(m.id, d.id, "call", "answered", line)
+        if _talks(m):  # the agent talks and listens; no key press needed
+            conversation.start(dose_id, m.patient_id, m.number, m.lang)
+            return _voice(twilio_sms.listen_twiml([voice.clip_url(line, m.lang)],
+                                                  f"{settings.public_base_url}/voice/turn/{dose_id}?n=1", m.lang))
         return _voice(twilio_sms.play_twiml([voice.clip_url(line, m.lang)], gather_action=action,
                                             after=voice.clip_url(s["retry"], m.lang)))
     script, say_lang, voice_name = answer.call_voice(m.lang)
@@ -764,9 +779,9 @@ async def voice_answer(dose_id: int, request: Request) -> Response:
         base = settings.public_base_url
         if conversation.available(m.lang):  # a real back-and-forth with the AI agent
             conversation.start(dose_id, m.patient_id, m.number, m.lang)
-            return _voice(twilio_sms.record_twiml(
+            return _voice(twilio_sms.listen_twiml(
                 [voice.clip_url(s["thanks"], m.lang), voice.clip_url(s["ask"], m.lang)],
-                f"{base}/voice/turn/{dose_id}?n=1"))
+                f"{base}/voice/turn/{dose_id}?n=1", m.lang))
         return _voice(twilio_sms.play_twiml(
             [voice.clip_url(s["thanks"], m.lang), voice.clip_url(s["ask"], m.lang)],
             record_action=f"{base}/voice/heard/{dose_id}", record_callback=f"{base}/voice/recorded/{dose_id}"))
@@ -785,11 +800,15 @@ async def voice_turn(dose_id: int, n: int, request: Request, background: Backgro
     if talk is None:
         return _voice(twilio_sms.play_twiml([]))
     _check_twilio_call(request, params, talk.number)
+    if params.get("Digits") == "1":  # pressing 1 still means "taken"
+        talk.took = True
+        answer.confirm_dose(dose_id, "call")
     url = params.get("RecordingUrl", "")
-    if url and talk.replies.get(n, 0) == 0:  # 0: this turn was not started yet (Twilio may retry)
+    said = params.get("SpeechResult", "").strip()
+    if (url or said) and talk.replies.get(n, 0) == 0:  # 0: this turn was not started yet (Twilio may retry)
         talk.replies[n] = None
-        background.add_task(_conversation_turn, dose_id, n, url)
-    elif not url:
+        background.add_task(_conversation_turn, dose_id, n, url, said)
+    elif not (url or said):
         talk.turns.append(("", ""))
         talk.replies[n] = (voice.script(talk.lang)["again"], n >= conversation.MAX_TURNS)
     base = settings.public_base_url
@@ -797,8 +816,8 @@ async def voice_turn(dose_id: int, n: int, request: Request, background: Backgro
                                             f"{base}/voice/wait/{dose_id}?n={n}&t=0"))
 
 
-def _conversation_turn(dose_id: int, n: int, url: str) -> None:
-    conversation.heard(dose_id, n, url)
+def _conversation_turn(dose_id: int, n: int, url: str, said: str = "") -> None:
+    conversation.heard(dose_id, n, url, said or None)
     talk = conversation.get(dose_id)
     reply = talk.replies.get(n) if talk else None
     if reply:  # make the audio now, so the patient does not wait when Twilio asks for it
@@ -827,7 +846,7 @@ async def voice_wait(dose_id: int, n: int, t: int, request: Request) -> Response
         for to, body in conversation.save(dose_id):
             _send(to, body)
         return _voice(twilio_sms.play_twiml([clip] if clip else []))
-    return _voice(twilio_sms.record_twiml([clip], f"{base}/voice/turn/{dose_id}?n={n + 1}"))
+    return _voice(twilio_sms.listen_twiml([clip], f"{base}/voice/turn/{dose_id}?n={n + 1}", talk.lang))
 
 
 @app.get("/voice/clip/{key}.mp3")

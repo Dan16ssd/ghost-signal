@@ -28,8 +28,9 @@ _SYMPTOMS: list[tuple[str, re.Pattern]] = [(label, re.compile(pattern, re.I)) fo
     ("heart racing", r"\b(palpitation\w*|racing heart|heart racing)\b|خفقان"),
     ("stomach or bowels", r"\b(diarrh\w+|constipat\w+|stomach|cramp\w*)\b|إسهال|امساك|إمساك"),
     ("vision", r"\b(blurr\w+|blurry|vision)\b|زغللة"),
-    ("numbness or odd feeling", r"\b(numb\w*|tingling|pins and needles|burning feet|(weird|strange|odd|funny) "
-                                r"(feeling|sensation)s?)\b|تنميل|خدر|ຊາ(?:ຕີນ|ມື|ແຂນ|ຂາ)|(?:ຕີນ|ມື|ແຂນ|ຂາ)ຊາ|ແປກໆ|ຮູ້ສຶກແປກ"),
+    ("numbness or odd feeling", r"\b(numb\w*|tingl\w*|pins and needles|burning feet|(weird|strange|odd|funny) "
+                                r"(feeling|sensation)s?|(feet|foot|hands?|legs?|arms?) (feels?|are|is|feeling) "
+                                r"(weird|strange|odd|funny))\b|تنميل|خدر|ຊາ(?:ຕີນ|ມື|ແຂນ|ຂາ)|(?:ຕີນ|ມື|ແຂນ|ຂາ)ຊາ|ແປກໆ|ຮູ້ສຶກແປກ"),
     ("thirst or urination", r"\b(thirst\w*|urinat\w*)\b|عطش"),
 ]]
 

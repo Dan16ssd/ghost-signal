@@ -29,19 +29,35 @@ TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}"
 STT_URL = "https://api.elevenlabs.io/v1/speech-to-text"
 MAX_CLIPS = 300
 
+# Premade ElevenLabs voices (free plan can use these through the API). Pick one on the demo form.
+VOICES = {
+    "sarah": ("Sarah, calm woman", "EXAVITQu4vr4xnSDxMaL"),
+    "laura": ("Laura, bright woman", "FGY2WhTYpPnrIDTdsKH5"),
+    "alice": ("Alice, clear British woman", "Xb7hH8MSUJpSbSDYk0k2"),
+    "matilda": ("Matilda, warm woman", "XrExE9yKIg1WjnnlVkGX"),
+    "george": ("George, warm British man", "JBFqnCBsd6RMkjVDRZzb"),
+    "charlie": ("Charlie, friendly man", "IKne3meq5aSn9XLyUdCD"),
+    "roger": ("Roger, easy-going man", "CwhRBWXzGAHq8TQ4Fs17"),
+    "liam": ("Liam, young man", "TX3LPaxmHKxFdv7VOQHJ"),
+    "river": ("River, calm neutral voice", "SAz9YHcvj6GT2YYXdXww"),
+    "callum": ("Callum, husky man", "N2lVS1w4EtoT3dr4eOWO"),
+}
+
 # Lines the natural voice speaks in the person's own language (Lao is spoken in Lao here, not Thai).
 # "ask" comes after the patient pressed 1; "heard" after they finished speaking.
 SCRIPT = {
     "en": {"intro": "Hello, this is Ghost Signal, checking on you. It is time for your medicine:",
            "press": "Press 1 when you have taken it.",
+           "check": "Have you taken it yet? And how are you feeling today?",
            "thanks": "Thank you. Well done.",
            "retry": "I did not hear a key. I will call again in a few minutes.",
            "ask": "How do you feel today? After the beep, tell me in your own words. I will pass it to your doctor.",
            "heard": "Thank you. I have written this down for your doctor. Take care. Goodbye.",
-           "again": "Sorry, I did not hear you. Please tell me again after the beep.",
+           "again": "Sorry, I did not catch that. Could you say it again?",
            "wait": "Mm, one moment."},
     "lo": {"intro": "ສະບາຍດີ, ນີ້ແມ່ນ Ghost Signal ໂທມາຖາມຂ່າວ. ຮອດເວລາກິນຢາແລ້ວ:",
            "press": "ກິນແລ້ວ ກົດເລກ 1 ເດີ້.",
+           "check": "ກິນຢາແລ້ວບໍ່? ແລະ ມື້ນີ້ຮູ້ສຶກແນວໃດແດ່? ຫຼັງສຽງບີບ ເລົ່າໃຫ້ຟັງໄດ້ເລີຍ.",
            "thanks": "ຂອບໃຈຫຼາຍໆ. ເກັ່ງຫຼາຍ.",
            "retry": "ບໍ່ໄດ້ຍິນການກົດປຸ່ມ. ຈະໂທມາໃໝ່ໃນອີກຈັກໜ້ອຍ.",
            "ask": "ມື້ນີ້ຮູ້ສຶກແນວໃດແດ່? ຫຼັງສຽງບີບ, ເລົ່າໃຫ້ຟັງໄດ້ເລີຍ. ຈະບອກທ່ານໝໍໃຫ້.",
@@ -50,19 +66,32 @@ SCRIPT = {
            "wait": "ອືມ, ຈັກໜ້ອຍເດີ້."},
     "ar": {"intro": "مرحبا، معك Ghost Signal للاطمئنان عليك. حان وقت دوائك:",
            "press": "اضغط 1 بعد أن تأخذه.",
+           "check": "هل أخذته؟ وكيف تشعر اليوم؟",
            "thanks": "شكرا لك. أحسنت.",
            "retry": "لم أسمع أي زر. سأتصل مرة أخرى بعد دقائق.",
            "ask": "كيف تشعر اليوم؟ بعد الصفارة أخبرني بكلماتك، وسأوصلها إلى طبيبك.",
            "heard": "شكرا لك. كتبت هذا لطبيبك. مع السلامة.",
-           "again": "آسف، لم أسمعك. من فضلك قل لي مرة أخرى بعد الصفارة.",
+           "again": "آسف، لم أسمعك. ممكن تقولها مرة أخرى؟",
            "wait": "لحظة واحدة."},
 }
 
 _lock = threading.Lock()
-_texts: OrderedDict[str, tuple[str, str]] = OrderedDict()  # clip key -> (text, language)
+_texts: OrderedDict[str, tuple[str, str, str]] = OrderedDict()  # clip key -> (text, language, voice id)
 _clips: OrderedDict[str, bytes] = OrderedDict()             # clip key -> mp3
 _broken_until = 0.0  # after a failed voice request, calls use Twilio's voices for a while (no "application error")
 BREAK_SECONDS = 600
+_chosen = ""  # voice picked on the demo form ('' = ELEVENLABS_VOICE_ID)
+
+
+def voice_id() -> str:
+    return _chosen or settings.elevenlabs_voice_id
+
+
+def choose(name: str) -> None:
+    """Use this premade voice for the next calls (demo form). Unknown names keep the current voice."""
+    global _chosen
+    if name in VOICES:
+        _chosen = VOICES[name][1]
 
 
 def enabled() -> bool:
@@ -88,9 +117,10 @@ def ready(text: str, language: str) -> bool:
 
 def clip_key(text: str, language: str) -> str:
     """Register a line this server wrote and return its clip key."""
-    key = hashlib.sha256(f"{settings.elevenlabs_voice_id}|{language}|{text}".encode()).hexdigest()[:32]
+    vid = voice_id()
+    key = hashlib.sha256(f"{vid}|{language}|{text}".encode()).hexdigest()[:32]
     with _lock:
-        _texts[key] = (text, language)
+        _texts[key] = (text, language, vid)
         _texts.move_to_end(key)
         while len(_texts) > MAX_CLIPS:
             _texts.popitem(last=False)
@@ -114,10 +144,10 @@ def audio(key: str) -> bytes | None:
         line = _texts.get(key)
     if line is None:
         return None
-    text, language = line
+    text, language, vid = line
     global _broken_until
     r = httpx.post(
-        TTS_URL.format(voice=settings.elevenlabs_voice_id),
+        TTS_URL.format(voice=vid),
         params={"output_format": "mp3_44100_64"},
         headers={"xi-api-key": settings.elevenlabs_api_key},
         json={"text": text, "model_id": settings.elevenlabs_model, "language_code": language,
