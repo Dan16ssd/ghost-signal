@@ -334,3 +334,15 @@ def test_second_twilio_account_for_listed_prefixes():
     assert s.twilio_account(LAOS)[0] == "AC1"
     assert s.twilio_token_for("AC2") == "tok2" and s.twilio_token_for("AC1") == "tok"
     assert dataclasses.replace(s, twilio2_prefixes=()).twilio_account(EGYPT)[0] == "AC1"
+
+
+def test_demo_call_2_rings_from_the_second_account(monkeypatch):
+    s = dataclasses.replace(LIVE, twilio2_account_sid="AC2", twilio2_auth_token="tok2",
+                            twilio2_from_number="+15551112222", demo_numbers=frozenset({LAOS}),
+                            demo_numbers_2=frozenset({EGYPT}))
+    assert s.twilio_account(EGYPT)[0] == "AC2" and s.twilio_account(LAOS)[0] == "AC1"
+    monkeypatch.setattr(appmod, "settings", dataclasses.replace(appmod.settings, demo_numbers=frozenset(),
+                                                                demo_numbers_2=frozenset({EGYPT})))
+    c = TestClient(appmod.app)
+    assert c.post("/api/real-call", json={"number": EGYPT}).status_code == 200
+    assert c.post("/api/real-call", json={"number": LAOS}).status_code == 403

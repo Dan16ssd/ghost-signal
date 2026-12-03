@@ -260,11 +260,13 @@ class RealCall(BaseModel):
 def real_call(body: RealCall) -> dict:
     """Demo: ring a real phone in about 1 minute, like 'MEDS in 1 min ...' texted from that phone.
 
-    Only numbers listed in GHOST_DEMO_NUMBERS can be called, so this cannot be used to call strangers.
+    Only numbers listed in GHOST_DEMO_NUMBERS (demo call 1, first Twilio account) or GHOST_DEMO_NUMBERS_2
+    (demo call 2, second Twilio account) can be called, so this cannot be used to call strangers.
     """
     number = body.number.strip().replace(" ", "")
-    if not settings.demo_numbers or number not in settings.demo_numbers:
-        raise HTTPException(status_code=403, detail="This number is not on the demo list (GHOST_DEMO_NUMBERS).")
+    if number not in settings.demo_numbers | settings.demo_numbers_2:
+        raise HTTPException(status_code=403, detail="This number is not on the demo list "
+                            "(GHOST_DEMO_NUMBERS or GHOST_DEMO_NUMBERS_2).")
     if store.opted_out(number):
         raise HTTPException(status_code=409, detail="This phone sent STOP. It must send START first.")
     what = body.what.strip()[:80] or "test pill"

@@ -39,6 +39,10 @@ class Settings:
     # Empty = the button is off. Only these numbers can ever be called this way.
     demo_numbers: frozenset[str] = frozenset(
         n.strip().replace(" ", "") for n in os.getenv("GHOST_DEMO_NUMBERS", "").split(",") if n.strip())
+    # Demo call 2: phones rung from the second Twilio account (TWILIO2_*), whatever their prefix.
+    # A trial account only rings numbers verified on it, so each tester's phone sits on its own line.
+    demo_numbers_2: frozenset[str] = frozenset(
+        n.strip().replace(" ", "") for n in os.getenv("GHOST_DEMO_NUMBERS_2", "").split(",") if n.strip())
     # Clinic dashboard key. Set -> the dashboard needs it and may add real phone numbers.
     # Empty -> demo mode: only the simulator phone can be a patient.
     provider_key: str = os.getenv("GHOST_PROVIDER_KEY", "")
@@ -77,7 +81,7 @@ class Settings:
     def twilio_account(self, number: str = "") -> tuple[str, str, str]:
         """(account SID, auth token, from number) to use for this phone number."""
         if (self.twilio2_account_sid and self.twilio2_auth_token and self.twilio2_from_number
-                and any(number.startswith(p) for p in self.twilio2_prefixes)):
+                and (number in self.demo_numbers_2 or any(number.startswith(p) for p in self.twilio2_prefixes))):
             return self.twilio2_account_sid, self.twilio2_auth_token, self.twilio2_from_number
         return self.twilio_account_sid, self.twilio_auth_token, self.twilio_from_number
 
