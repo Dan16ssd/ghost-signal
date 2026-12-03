@@ -288,6 +288,16 @@ def _own_patient(patient_id: int, scope: str | None) -> store.Patient:
     return p
 
 
+def _editable_patient(patient_id: int, scope: str | None) -> store.Patient:
+    """A patient this visitor may change. In demo mode the sample patients are shared by every visitor,
+    so they are read-only there: one visitor's note or 'reviewed' click would change them for everyone."""
+    p = _own_patient(patient_id, scope)
+    if scope is not None and p.number.startswith("demo:"):
+        raise HTTPException(status_code=403, detail="This is a sample patient, shared by every visitor. "
+                                                    "Add your own patient to try this.")
+    return p
+
+
 class PlanMed(BaseModel):
     drug: str = Field(min_length=1, max_length=60)
     dose: str = Field(default="", max_length=40)
@@ -475,7 +485,7 @@ class Channel(BaseModel):
 @app.patch("/api/provider/patients/{patient_id}/channel")
 def provider_channel(patient_id: int, body: Channel, request: Request) -> dict:
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if body.channel not in provider.CHANNELS:
         raise HTTPException(status_code=422, detail="Channel must be call or sms.")
     store.set_plan_channel(patient_id, body.channel, body.locked)
@@ -508,7 +518,7 @@ class Visit(BaseModel):
 def provider_visit(patient_id: int, body: Visit, request: Request) -> dict:
     """Set, change or clear the patient's next clinic visit (the clinic's local time)."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     store.set_next_visit(patient_id, _visit(body.next_visit, _patient_tz(p)))
     return _patient_view(store.patient(patient_id), scope)
 
@@ -530,7 +540,7 @@ def _tell_patient(p: store.Patient, text: str) -> None:
 def provider_message(patient_id: int, body: ClinicMessage, request: Request) -> dict:
     """The clinician texts the patient. Nothing is rewritten, and the text is kept in the patient file."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if store.opted_out(p.number):
         raise HTTPException(status_code=409, detail="This phone sent STOP.")
     text = body.text.strip()
@@ -545,7 +555,7 @@ def provider_message(patient_id: int, body: ClinicMessage, request: Request) -> 
 def provider_checkin(patient_id: int, request: Request) -> dict:
     """Ask the patient how they feel. They answer BETTER / SAME / WORSE or text a symptom."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if store.opted_out(p.number):
         raise HTTPException(status_code=409, detail="This phone sent STOP.")
     text = answer.message("care_checkin", p.lang)
@@ -558,7 +568,7 @@ def provider_checkin(patient_id: int, request: Request) -> dict:
 def provider_review_report(patient_id: int, report_id: int, request: Request) -> dict:
     """The clinician has read a patient's report. The patient's words are kept as they were sent."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if not store.review_patient_report(patient_id, report_id):
         raise HTTPException(status_code=404, detail="No such report.")
     return _patient_view(p, scope)
