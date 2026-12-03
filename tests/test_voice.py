@@ -124,7 +124,7 @@ def test_a_real_conversation_then_one_note_for_the_doctor(natural, monkeypatch):
 
     assert "/voice/wait/" in c.post(f"/voice/turn/{dose_id}?n=1", data={"CallSid": "CA1", "RecordingUrl": rec + "1"}).text
     xml = c.post(f"/voice/wait/{dose_id}?n=1&t=0", data={"CallSid": "CA1"}).text
-    assert "<Record" in xml and f"/voice/turn/{dose_id}?n=2" in xml  # the agent asked a follow-up
+    assert "<Gather" in xml and f"/voice/turn/{dose_id}?n=2" in xml  # the agent asked a follow-up
 
     c.post(f"/voice/turn/{dose_id}?n=2", data={"CallSid": "CA1", "RecordingUrl": rec + "2"})
     xml = c.post(f"/voice/wait/{dose_id}?n=2&t=0", data={"CallSid": "CA1"}).text
