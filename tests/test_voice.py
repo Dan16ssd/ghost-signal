@@ -120,7 +120,7 @@ def test_a_real_conversation_then_one_note_for_the_doctor(natural, monkeypatch):
     c = TestClient(appmod.app)
     rec = "https://api.twilio.com/2010-04-01/Accounts/AC1/Recordings/RE"
     xml = c.post(f"/voice/answer/{dose_id}", data={"CallSid": "CA1", "Digits": "1"}).text
-    assert f"/voice/turn/{dose_id}?n=1" in xml and "<Record" in xml
+    assert f"/voice/turn/{dose_id}?n=1" in xml and 'language="th-TH"' in xml  # trial: Lao heard as Thai speech
 
     assert "/voice/wait/" in c.post(f"/voice/turn/{dose_id}?n=1", data={"CallSid": "CA1", "RecordingUrl": rec + "1"}).text
     xml = c.post(f"/voice/wait/{dose_id}?n=1&t=0", data={"CallSid": "CA1"}).text
@@ -210,3 +210,10 @@ def test_the_demo_form_picks_language_and_voice(natural, monkeypatch):
                                                              "what": "Metformin 500 mg", "name": "Noy"})
     assert r.status_code == 200 and r.json()["lang"] == "en"
     assert voice.voice_id() == voice.VOICES["george"][1]
+
+
+def test_paid_twilio_records_lao_for_elevenlabs(monkeypatch):
+    monkeypatch.setattr(twilio_sms, "settings", dataclasses.replace(LIVE, twilio_can_record=True))
+    xml = twilio_sms.listen_twiml(["https://x/a.mp3"], "https://x/turn", "lo")
+    assert "<Record" in xml and "<Gather" not in xml
+    assert 'language="en-US"' in twilio_sms.listen_twiml([], "https://x/turn", "en")  # English always speech

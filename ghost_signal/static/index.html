@@ -459,7 +459,7 @@
                                lang: document.getElementById('reallang').value,
                                voice: document.getElementById('realvoice').value }) });
       const data = await r.json();
-      msg.textContent = r.ok ? '✅ ' + data.reply + ' (pick up and talk to the agent after the beep)' : '⛔ ' + (data.detail || 'Not allowed');
+      msg.textContent = r.ok ? '✅ ' + data.reply + ' (pick up, then talk with the agent)' : '⛔ ' + (data.detail || 'Not allowed');
     } catch (err) { msg.textContent = 'No signal. Try again.'; }
   });
   document.getElementById('send').addEventListener('click', () => send(input.value));

@@ -44,6 +44,10 @@ class Settings:
     provider_key: str = os.getenv("GHOST_PROVIDER_KEY", "")
     # Natural call voice and spoken patient notes (ElevenLabs). No key -> Twilio voices, no recording.
     elevenlabs_api_key: str = os.getenv("ELEVENLABS_API_KEY", "")
+    # Twilio trial accounts cannot record calls. Without recording, Lao answers are heard by Twilio's Thai
+    # speech recognition (closest language it knows); with TWILIO_CAN_RECORD=1 they are recorded and written
+    # down in Lao by ElevenLabs Scribe (better).
+    twilio_can_record: bool = os.getenv("TWILIO_CAN_RECORD", "") in ("1", "true", "yes")
     elevenlabs_voice_id: str = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL")  # a premade voice
     elevenlabs_model: str = os.getenv("ELEVENLABS_MODEL", "eleven_v4")  # speaks Lao (lo)
     elevenlabs_stt_model: str = os.getenv("ELEVENLABS_STT_MODEL", "scribe_v3")

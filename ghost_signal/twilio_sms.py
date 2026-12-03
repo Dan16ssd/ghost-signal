@@ -94,16 +94,18 @@ def record_twiml(urls: list[str], action: str) -> str:
 
 # Languages Twilio's own speech recognition hears. Others (Lao) are recorded and written down by ElevenLabs.
 SPEECH_LANGS = {"en": "en-US", "ar": "ar-EG", "th": "th-TH"}
+NEAR_SPEECH = {"lo": "th-TH"}  # Lao is heard as Thai when the account cannot record (trial)
 
 
 def listen_twiml(urls: list[str], action: str, language: str) -> str:
     """Play, then listen to the caller. Speech recognition (no beep, words posted as SpeechResult) where
     Twilio knows the language; a recording after a beep otherwise."""
-    if language not in SPEECH_LANGS:
+    code = SPEECH_LANGS.get(language) or (None if settings.twilio_can_record else NEAR_SPEECH.get(language))
+    if code is None:
         return record_twiml(urls, action)
     play = "".join(f"<Play>{escape(u)}</Play>" for u in urls)
     return (f'<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" '
-            f'language="{SPEECH_LANGS[language]}" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" '
+            f'language="{code}" speechTimeout="auto" timeout="7" actionOnEmptyResult="true" '
             f'action="{escape(action)}" method="POST">{play}</Gather></Response>')
 
 
