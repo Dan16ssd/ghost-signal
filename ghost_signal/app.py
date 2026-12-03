@@ -198,7 +198,9 @@ def _call_text(d: store.Dose) -> tuple[str, str, str]:
 def _first_name(m: store.Med) -> str:
     """The first name of a clinic patient ('' for medicines set by SMS)."""
     p = store.patient(m.patient_id) if m.patient_id else None
-    return p.name.split()[0] if p and p.name.strip() else ""
+    if not p or not p.name.strip() or p.name == DEMO_PHONE_NAME:
+        return ""
+    return p.name.split()[0]
 
 
 def _natural_parts(m: store.Med) -> list[str]:
@@ -235,9 +237,13 @@ def inbox(request: Request) -> dict:
     return {"messages": texts, "calls": calls}
 
 
+DEMO_PHONE_NAME = "Demo phone"  # a patient made by "Ring my real phone" without a name: not spoken
+
+
 class RealCall(BaseModel):
     number: str = Field(max_length=20)
     what: str = Field(default="", max_length=60)
+    name: str = Field(default="", max_length=40)
 
 
 @app.post("/api/real-call")
@@ -256,7 +262,7 @@ def real_call(body: RealCall) -> dict:
     store.set_meds_lang(number, lang)  # the call speaks the phone's country language (Laos -> Lao, heard in Thai)
     # A demo phone is a clinic patient too, so the call can ask how they feel and the answer reaches the dashboard.
     patient = store.patient_by_number(number)
-    pid = patient.id if patient else store.add_patient("Demo patient", number, lang)
+    pid = patient.id if patient else store.add_patient(body.name.strip() or DEMO_PHONE_NAME, number, lang)
     store._run("UPDATE meds SET patient_id = ? WHERE number = ? AND patient_id IS NULL", (pid, number))
     return {"reply": r.text, "lang": lang, "kind": r.kind}
 

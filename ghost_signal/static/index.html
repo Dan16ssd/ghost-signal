@@ -259,6 +259,7 @@
       <details class="realcall-wrap">
         <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>Ring my real phone (demo)</summary>
         <form class="realcall" id="realcall" aria-label="Ring a real phone">
+          <input id="realname" type="text" maxlength="40" placeholder="Name (optional)" aria-label="Name the agent says">
           <input id="realnum" type="tel" placeholder="+856 20 ..." autocomplete="tel" aria-label="Your phone number">
           <button type="submit">Call me in 1 min</button>
           <div id="realmsg" class="meta" role="status"></div>
@@ -433,7 +434,8 @@
     msg.textContent = 'Asking the ghost to call…';
     try {
       const r = await fetch('/api/real-call', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ number: document.getElementById('realnum').value }) });
+        body: JSON.stringify({ number: document.getElementById('realnum').value,
+                               name: document.getElementById('realname').value }) });
       const data = await r.json();
       msg.textContent = r.ok ? '✅ ' + data.reply + ' (pick up, then press 1)' : '⛔ ' + (data.detail || 'Not allowed');
     } catch (err) { msg.textContent = 'No signal. Try again.'; }
