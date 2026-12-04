@@ -41,7 +41,7 @@ allowed. Not set -> demo mode: number must be `sim` (stored as this browser's `w
 and listing is filtered to that sender.
 
 ## Dashboard (`static/dashboard.html`)
-Clinic tool, not the old phone: calm dark UI with the ghost green accent, patient list with
+Clinic tool, not the old phone: calm UI (light by default, dark toggle) with the ghost green accent, patient list with
 adherence rings, patient detail (medicines, next dose, 30-day history strip, AI insight),
 "New plan" form with "Fill from prescription (AI)". Vanilla JS, no build step.
 

@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light dark">
 <meta name="darkreader-lock">
-<meta name="theme-color" id="themeColor" content="#0a0b10">
+<meta name="theme-color" id="themeColor" content="#f6f4ee">
 <title>Ghost Signal · Medicine reminders for any phone</title>
 <script>
-  try { var q = new URLSearchParams(location.search).get('theme'); document.documentElement.dataset.theme = (q === 'light' || q === 'dark') ? q : (localStorage.getItem('ghost-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')); } catch (e) { /* keep dark */ }
+  try { var q = new URLSearchParams(location.search).get('theme'); document.documentElement.dataset.theme = (q === 'light' || q === 'dark') ? q : (localStorage.getItem('ghost-theme') === 'dark' ? 'dark' : 'light'); } catch (e) { /* keep light */ }
 </script>
 <style>
   /* ---- Design tokens. Dark is "midnight ink + phosphor green"; light is "warm paper + ink green". ---- */
@@ -323,7 +323,7 @@
     try { localStorage.setItem('ghost-theme', theme); } catch (e) { /* preference remains for this visit */ }
   }
   themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
-  setTheme(document.documentElement.dataset.theme || 'dark');
+  setTheme(document.documentElement.dataset.theme || 'light');
 
 
   // Tabs for the example chips (arrow keys move between tabs).
