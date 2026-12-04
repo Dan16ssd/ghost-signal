@@ -11,6 +11,10 @@
 
 **Ghost Signal** resurrects the basic button phone as a medicine-reminder and care line for older adults living alone. Built for **Kiroween 2026** (**Resurrection**). It works on **any GSM phone** (no smartphone, app or data plan) and includes an **in-browser old-phone simulator**.
 
+## Live demo
+
+**https://ghost-signal-z0qe.onrender.com**: the old-phone simulator, no sign-up. Clinic dashboard: [`/dashboard`](https://ghost-signal-z0qe.onrender.com/dashboard), password `123`, with sample patients and a recorded test call. The free server may take about a minute to wake up.
+
 ## The problem
 
 Older patients who live alone forget blood-pressure, diabetes or heart medicine, and no one notices until complications bring them back to hospital. Most use button phones, not health apps, and their children often live far away. They also have no easy way to tell the clinic what changed or ask about the next visit, so the clinic learns about new problems late.

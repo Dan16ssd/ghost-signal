@@ -39,26 +39,27 @@ Say only what the app does. Each item below works in the running app.
 5. The patient can text `REPORT <what changed>` (or `CARE <words>`). Their own words are saved in their record and the patient is told the clinic has the note.
 6. The clinic is texted when a patient note arrives (`GHOST_CLINIC_ALERT_NUMBERS`, needs Twilio SMS). The alert names the patient and never repeats the patient's words.
 7. The clinician sees the record on the care dashboard (Overview, Patients, Follow-up, Call log, Plan): medicines, times, a 112-day streak calendar of doses taken, 30-day adherence, next visit, and new patient reports marked *Needs follow-up* until they mark them reviewed.
-8. The Call log tab lists every call and SMS placed for a patient: answered, taken (pressed 1) or missed, with the exact fixed words the patient heard. Audio is not recorded.
+8. The Call log tab lists every call and SMS placed for a patient: answered, taken (pressed 1) or missed, with the exact fixed words the patient heard. The call log stores no audio.
+9. In the spoken check-in (clinic patients, needs ElevenLabs and Vultr keys) an AI listens and replies briefly; it is instructed never to diagnose or advise, and danger words skip it. The talk becomes one note for the clinic.
 
 ## What Ghost Signal does not do (say this out loud)
 
 - It does not diagnose, name a medicine, change a dose or judge how serious a symptom is.
 - It does not promise that a clinician will answer.
-- No AI model reads a patient report. The reply to a report is a fixed message, translated in advance. The clinician reads the patient's exact words.
-- It does not record call audio. The call log keeps what was placed, the outcome and the fixed words the patient heard.
+- No AI model reads a texted report. The reply to it is a fixed message. The clinician reads the patient's exact words.
+- The call log keeps no audio. Spoken answers may be recorded by Twilio so they can be written down.
 - The clinic SMS alert only works when `GHOST_CLINIC_ALERT_NUMBERS` is set and Twilio can send SMS (on a trial, verified numbers only). Otherwise a report waits on the dashboard.
 
-Where AI is NOT used: the clinic's drugs, doses, times, pill look and box, the prescription reader, and everything a patient tells the clinic. These are fixed rules and stored words, so nothing can be invented. The patient chat only passes words to the doctor and flags danger words; say "it tells the doctor what the patient reports", never "it treats" or "it advises".
-Where AI is used: translating fixed messages and call scripts into other languages, and summarising adherence numbers. It never answers a question. Do not say it "talks to the patient about their symptoms" or gives advice.
+Where AI is NOT used: the clinic's drugs, doses, times, pill look and box, the prescription reader, and everything a patient texts the clinic. These are fixed rules and stored words, so nothing can be invented. The patient chat only passes words to the doctor and flags danger words; say "it tells the doctor what the patient reports", never "it treats" or "it advises".
+Where AI is used: translating fixed messages and call scripts into other languages, and summarising adherence numbers, and the spoken check-in. Texted questions are never answered. Never say it gives advice.
 
 ## Why we stand out
 
-- **The AI never answers a medical question.** It only reminds. Any text that is not a command or a care message gets the same fixed `HELP` reply.
+- **The AI never answers a medical question.** It reminds, listens and passes it on. Any text that is not a command or a care message gets the same fixed `HELP` reply.
 - **It records each day the dose is taken.** The clinician sees a 112-day streak calendar per patient.
-- **It logs the patient's concerns and replies that the clinic has the note.** The reply is fixed, the patient's words are kept exactly, and no AI reads them.
+- **It logs the patient's concerns and replies that the clinic has the note.** For texts the reply is fixed, the words are kept exactly, and no AI reads them.
 - **The doctor sets the medicines, dates and times per day.** Ghost Signal repeats them exactly as typed.
-- **Every call is logged for the clinician to review later.** The log shows what was placed, the outcome and the exact words the patient heard. No audio is recorded.
+- **Every call is logged for the clinician to review later.** The log shows what was placed, the outcome and the exact words the patient heard. The log stores no audio.
 - **The clinician is alerted by SMS** when a note arrives, with the patient's name and whether it is urgent, never the patient's words.
 
 ## Patient record
@@ -100,8 +101,8 @@ Do not demo an AI diagnosis, a medicine instruction, a dose change, or a promise
 2. **0:25-0:50. The clinic sets the plan.** On the dashboard **Plan** tab, create a record with a medicine "every 8 hours", the exact times, a next visit and the patient's language.
 3. **0:50-1:20. The old phone rings.** Press **Send test now**. The simulator rings or texts. Press `1` to confirm.
 4. **1:20-1:45. The patient reaches the clinic.** Send `NEXT VISIT`, then `REPORT ...`. Show the fixed, safe reply. Show that a question gets only the `HELP` reply.
-5. **1:45-2:35. The clinician sees the whole picture.** **Overview** KPIs, then the patient's streak calendar of doses taken, then the **Call log** (what was placed, taken or missed, the exact words heard, no audio), then **Follow-up** with the new report marked *Needs follow-up*. Press **Mark reviewed**.
-6. **2:35-2:50. Why it matters.** An ordinary phone becomes a safe line to care. The AI never answers; the clinician stays responsible for care.
+5. **1:45-2:35. The clinician sees the whole picture.** **Overview** KPIs, then the patient's streak calendar of doses taken, then the **Call log** (what was placed, taken or missed, the exact words heard), then **Follow-up** with the new report marked *Needs follow-up*. Press **Mark reviewed**.
+6. **2:35-2:50. Why it matters.** An ordinary phone becomes a safe line to care. The AI never gives medical advice; the clinician stays responsible for care.
 7. **2:50-3:00. Kiro evidence.** Show the specs, steering, hooks and the tests that guard the safety rules.
 ## Presentation rules
 
