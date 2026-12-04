@@ -11,14 +11,16 @@ import hmac
 import logging
 import re
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, answer, countries, demo, eleven, meds, provider, sms, store, twilio_sms
+from . import __version__, answer, care, conversation, countries, demo, eleven, meds, provider, sms, store, twilio_sms, voice
 from . import lang as L
 from .config import settings
 
@@ -76,6 +78,10 @@ def run_doses(now: float | None = None) -> int:
             store.log_call(m.id, d.id, "simulator", "placed", _call_text(d)[0])
             continue
         store.dose_tried(d.id, retry_at)
+        if voice.speaks(m.lang):
+            s = voice.script(m.lang)
+            voice.prepare([(" ".join(_natural_parts(m)), m.lang)] +
+                          [(s[k], m.lang) for k in ("retry", "thanks", "ask", "heard", "wait", "again")])
         voice_ok = (settings.twilio_can_send and settings.voice_calls and settings.public_base_url
                     and meds.can_call(m.lang) and store.used_today("call") < settings.max_calls_per_day)
         if voice_ok:
@@ -194,7 +200,23 @@ def _call_text(d: store.Dose) -> tuple[str, str, str]:
 def _first_name(m: store.Med) -> str:
     """The first name of a clinic patient ('' for medicines set by SMS)."""
     p = store.patient(m.patient_id) if m.patient_id else None
-    return p.name.split()[0] if p and p.name.strip() else ""
+    if not p or not p.name.strip() or p.name == DEMO_PHONE_NAME:
+        return ""
+    return p.name.split()[0]
+
+
+def _talks(m: store.Med) -> bool:
+    """This call is a conversation with the agent (clinic patient, natural voice and AI all available)."""
+    return bool(m.patient_id) and not m.number.startswith(("web:", "demo:")) and conversation.available(m.lang)
+
+
+def _natural_parts(m: store.Med) -> list[str]:
+    """What the natural (ElevenLabs) voice says: name, medicine and look in the person's own language.
+    In a conversation it ends with a question instead of 'press 1'."""
+    s = voice.script(m.lang)
+    name = _first_name(m)
+    return [p for p in [f"{name}." if name else "", s["intro"], f"{m.what}.", *answer.look_lines(m, m.lang),
+                        s["check"] if _talks(m) else s["press"]] if p]
 
 
 def _spoken_name(m: store.Med) -> str:
@@ -211,34 +233,78 @@ def inbox(request: Request) -> dict:
     sender = _web_sender(request)
     calls = []
     for d in store.web_rings(sender):
-        text, spoken_in, voice = _call_text(d)
+        m = store.med(d.med_id)
+        if m is not None and voice.speaks(m.lang):  # the natural voice, as on a real phone
+            line = " ".join(_natural_parts(m))
+            calls.append({"dose": d.id, "text": line, "spoken_in": m.lang, "voice": meds.browser_lang(m.lang),
+                          "audio": voice.clip_path(line, m.lang)})
+            continue
+        text, spoken_in, browser = _call_text(d)
         # Arabic: the simulator plays the same natural ElevenLabs clip the real call uses (empty if unavailable).
         clip = eleven.play_urls([text], spoken_in, str(request.base_url).rstrip("/")).get(text, "")
-        calls.append({"dose": d.id, "text": text, "spoken_in": spoken_in, "voice": voice, "audio": clip})
+        calls.append({"dose": d.id, "text": text, "spoken_in": spoken_in, "voice": browser, "audio": clip})
     texts = store.web_messages(sender)
     return {"messages": texts, "calls": calls}
+
+
+DEMO_PHONE_NAME = "Demo phone"  # a patient made by "Ring my real phone" without a name: not spoken
 
 
 class RealCall(BaseModel):
     number: str = Field(max_length=20)
     what: str = Field(default="", max_length=60)
+    name: str = Field(default="", max_length=40)
+    lang: str = Field(default="", max_length=5)    # '' = the phone's country language
+    voice: str = Field(default="", max_length=20)  # a name from voice.VOICES
 
 
 @app.post("/api/real-call")
 def real_call(body: RealCall) -> dict:
     """Demo: ring a real phone in about 1 minute, like 'MEDS in 1 min ...' texted from that phone.
 
-    Only numbers listed in GHOST_DEMO_NUMBERS can be called, so this cannot be used to call strangers.
+    Only numbers listed in GHOST_DEMO_NUMBERS (demo call 1, first Twilio account) or GHOST_DEMO_NUMBERS_2
+    (demo call 2, second Twilio account) can be called, so this cannot be used to call strangers.
     """
     number = body.number.strip().replace(" ", "")
-    if not settings.demo_numbers or number not in settings.demo_numbers:
-        raise HTTPException(status_code=403, detail="This number is not on the demo list (GHOST_DEMO_NUMBERS).")
-    what = body.what.strip() or "test pill"
-    r = answer.handle(f"MEDS in 1 min {what}", sender=number)
+    if number not in {*settings.demo_numbers, *settings.demo_numbers_2}:
+        raise HTTPException(status_code=403, detail="This number is not on the demo list "
+                            "(GHOST_DEMO_NUMBERS or GHOST_DEMO_NUMBERS_2).")
+    if store.opted_out(number):
+        raise HTTPException(status_code=409, detail="This phone sent STOP. It must send START first.")
+    what = body.what.strip()[:80] or "test pill"
     country = countries.from_number(number)
-    lang = country.lang if country and meds.can_call(country.lang) else r.lang
+    # The phone keeps one demo medicine and every ring reuses it, so it can ring again after a dose was taken.
+    # (A new medicine per ring hit the 3-medicine limit after 3 rings and left a daily call for each.)
+    m = store.demo_med(number) or next((x for x in store.meds_of(number) if x.what.lower() == what.lower()), None)
+    reused = m is not None
+    if m is None:
+        before = {x.id for x in store.meds_of(number)}
+        r = answer.handle(f"MEDS in 1 min {what}", sender=number)
+        made = [x for x in store.meds_of(number) if x.id not in before]
+        if not made:
+            raise HTTPException(status_code=409, detail=r.text or "Could not set the medicine call.")
+        m = made[0]
+        store.mark_demo(m.id)
+    lang = country.lang if country and meds.can_call(country.lang) else m.lang
+    if body.lang in voice.SCRIPT:  # the demo can choose the call language (e.g. English for judges)
+        lang = body.lang
+    voice.choose(body.voice)
+    changed = {x.id: answer.speakable(x.what, lang) for x in store.meds_of(number)
+               if x.lang != lang and not (reused and x.id == m.id)}
     store.set_meds_lang(number, lang)  # the call speaks the phone's country language (Laos -> Lao, heard in Thai)
-    return {"reply": r.text, "lang": lang, "kind": r.kind}
+    times = m.times
+    if reused:  # ring in about a minute, then daily at that time, like texting 'MEDS in 1 min ...'
+        times = (datetime.now(ZoneInfo(m.tz)) + timedelta(minutes=1)).strftime("%H:%M")
+        store.ring_demo_med(m.id, times, what, answer._spoken_what(what, lang), meds.next_due(times, m.tz, time.time()))
+    # A demo phone is a clinic patient too, so the call can ask how they feel and the answer reaches the dashboard.
+    patient = store.patient_by_number(number)
+    pid = patient.id if patient else store.add_patient(body.name.strip() or DEMO_PHONE_NAME, number, lang)
+    store._run("UPDATE meds SET patient_id = ? WHERE number = ? AND patient_id IS NULL", (pid, number))
+    # An earlier demo call may have saved another language: this call, the agent and the note use the chosen one.
+    store.set_patient_lang(pid, lang, changed)
+    key = "meds_set" if meds.can_call(lang) else "meds_sms"
+    reply = sms.fit(f"{answer.message(key, lang)} {times.replace(',', ' ')}: {what}", settings.max_segments)
+    return {"reply": reply, "lang": lang, "kind": "meds"}
 
 
 class Press(BaseModel):
@@ -252,8 +318,14 @@ def press(dose_id: int, body: Press, request: Request) -> dict:
     m = store.med(d.med_id) if d else None
     if m is None or m.number != _web_sender(request):
         raise HTTPException(status_code=404)
+    if voice.speaks(m.lang):
+        s = voice.script(m.lang)
+        line = s["thanks"] if body.digit == "1" else s["retry"]
+        if body.digit == "1":
+            answer.confirm_dose(dose_id, "simulator")
+        return {"reply": line, "voice": meds.browser_lang(m.lang), "audio": voice.clip_path(line, m.lang)}
     script, say_lang, _ = answer.call_voice(m.lang)
-    voice = meds.browser_lang(say_lang)
+    browser = meds.browser_lang(say_lang)
     base = str(request.base_url).rstrip("/")
     lang = meds.voice_language(m.lang)
     if body.digit == "1":
@@ -261,7 +333,7 @@ def press(dose_id: int, body: Press, request: Request) -> dict:
         text = script["thanks"]
     else:
         text = script["retry"]
-    return {"reply": text, "voice": voice, "audio": eleven.play_urls([text], lang, base).get(text, "")}
+    return {"reply": text, "voice": browser, "audio": eleven.play_urls([text], lang, base).get(text, "")}
 
 
 # --- Clinic dashboard -------------------------------------------------------------------
@@ -291,6 +363,16 @@ def _own_patient(patient_id: int, scope: str | None) -> store.Patient:
     p = store.patient(patient_id)
     if p is None or (scope is not None and p.number != scope and not p.number.startswith("demo:")):
         raise HTTPException(status_code=404, detail="No such patient.")
+    return p
+
+
+def _editable_patient(patient_id: int, scope: str | None) -> store.Patient:
+    """A patient this visitor may change. In demo mode the sample patients are shared by every visitor,
+    so they are read-only there: one visitor's note or 'reviewed' click would change them for everyone."""
+    p = _own_patient(patient_id, scope)
+    if scope is not None and p.number.startswith("demo:"):
+        raise HTTPException(status_code=403, detail="This is a sample patient, shared by every visitor. "
+                                                    "Add your own patient to try this.")
     return p
 
 
@@ -524,11 +606,31 @@ class Channel(BaseModel):
 @app.patch("/api/provider/patients/{patient_id}/channel")
 def provider_channel(patient_id: int, body: Channel, request: Request) -> dict:
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if body.channel not in provider.CHANNELS:
         raise HTTPException(status_code=422, detail="Channel must be call or sms.")
     store.set_plan_channel(patient_id, body.channel, body.locked)
     return _patient_view(p, scope)
+
+
+class Language(BaseModel):
+    lang: str = Field(max_length=4)  # a code like en, lo, ar; "auto" = the phone's country language
+
+
+@app.patch("/api/provider/patients/{patient_id}/language")
+def provider_language(patient_id: int, body: Language, request: Request) -> dict:
+    """Change the language of the patient's calls and SMS (e.g. English on a Lao number)."""
+    scope = _clinic_scope(request)
+    p = _editable_patient(patient_id, scope)
+    lang = body.lang.lower().strip()
+    if lang == "auto":
+        country = countries.from_number(p.number)
+        lang = country.lang if country else "en"
+    elif not CODE.match(lang):
+        raise HTTPException(status_code=422, detail="Language must be a code like en, lo, ar.")
+    store.set_patient_lang(patient_id, lang, {m.id: answer.speakable(m.what, lang)
+                                              for m in store.plan_of(patient_id) if m.lang != lang})
+    return _patient_view(store.patient(patient_id), scope)
 
 
 @app.post("/api/provider/patients/{patient_id}/test")
@@ -557,7 +659,7 @@ class Visit(BaseModel):
 def provider_visit(patient_id: int, body: Visit, request: Request) -> dict:
     """Set, change or clear the patient's next clinic visit (the clinic's local time)."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     store.set_next_visit(patient_id, _visit(body.next_visit, _patient_tz(p)))
     return _patient_view(store.patient(patient_id), scope)
 
@@ -579,7 +681,7 @@ def _tell_patient(p: store.Patient, text: str) -> None:
 def provider_message(patient_id: int, body: ClinicMessage, request: Request) -> dict:
     """The clinician texts the patient. Nothing is rewritten, and the text is kept in the patient file."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if store.opted_out(p.number):
         raise HTTPException(status_code=409, detail="This phone sent STOP.")
     text = body.text.strip()
@@ -594,7 +696,7 @@ def provider_message(patient_id: int, body: ClinicMessage, request: Request) -> 
 def provider_checkin(patient_id: int, request: Request) -> dict:
     """Ask the patient how they feel. They answer BETTER / SAME / WORSE or text a symptom."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if store.opted_out(p.number):
         raise HTTPException(status_code=409, detail="This phone sent STOP.")
     text = answer.message("care_checkin", p.lang)
@@ -607,7 +709,7 @@ def provider_checkin(patient_id: int, request: Request) -> dict:
 def provider_review_report(patient_id: int, report_id: int, request: Request) -> dict:
     """The clinician has read a patient's report. The patient's words are kept as they were sent."""
     scope = _clinic_scope(request)
-    p = _own_patient(patient_id, scope)
+    p = _editable_patient(patient_id, scope)
     if not store.review_patient_report(patient_id, report_id):
         raise HTTPException(status_code=404, detail="No such report.")
     return _patient_view(p, scope)
@@ -664,7 +766,8 @@ def _check_twilio(request: Request, params: dict[str, str]) -> None:
     """Only Twilio may call the webhooks: check X-Twilio-Signature when a token is set."""
     if not settings.twilio_auth_token:
         return
-    url = (settings.public_base_url + request.url.path) if settings.public_base_url else str(request.url)
+    url = (settings.public_base_url + request.url.path + (f"?{request.url.query}" if request.url.query else "")) \
+        if settings.public_base_url else str(request.url)
     signature = request.headers.get("X-Twilio-Signature", "")
     token = settings.twilio_token_for(params.get("AccountSid", ""))
     if not twilio_sms.signature_ok(token, url, params, signature):
@@ -721,10 +824,12 @@ def _voice(xml: str) -> Response:
     return Response(xml, media_type="application/xml")
 
 
-async def _say_clip(text: str, lang: str, say_lang: str, voice: str) -> str:
+async def _say_clip(text: str, lang: str, say_lang: str, voice_name: str) -> str:
     """One spoken line as TwiML: the ElevenLabs clip for Arabic when it works, otherwise the Twilio voice."""
     play = await run_in_threadpool(eleven.play_urls, [text], meds.voice_language(lang), settings.public_base_url)
-    return twilio_sms.voice_twiml([text], say_lang, voice, play=play)
+    return twilio_sms.voice_twiml([text], say_lang, voice_name, play=play)
+
+
 @app.post("/voice/dose/{dose_id}")
 async def voice_dose(dose_id: int, request: Request) -> Response:
     """Twilio asks what to say when the person answers a medicine call."""
@@ -734,16 +839,28 @@ async def voice_dose(dose_id: int, request: Request) -> Response:
     if m is None:
         return _voice(twilio_sms.voice_twiml([], "en-US", "Polly.Joanna"))
     _check_twilio_call(request, params, m.number)
-    script, say_lang, voice = answer.call_voice(m.lang)
-    if d.state != "waiting":
-        return _voice(await _say_clip(script["thanks"], m.lang, say_lang, voice))
     action = f"{settings.public_base_url}/voice/answer/{dose_id}" if settings.public_base_url \
         else f"/voice/answer/{dose_id}"
+    if voice.speaks(m.lang):
+        s = voice.script(m.lang)
+        if d.state != "waiting":
+            return _voice(twilio_sms.play_twiml([voice.clip_url(s["thanks"], m.lang)]))
+        line = " ".join(_natural_parts(m))
+        store.log_call(m.id, d.id, "call", "answered", line)
+        if _talks(m):  # the agent talks and listens; no key press needed
+            conversation.start(dose_id, m.patient_id, m.number, m.lang)
+            return _voice(twilio_sms.listen_twiml([voice.clip_url(line, m.lang)],
+                                                  f"{settings.public_base_url}/voice/turn/{dose_id}?n=1", m.lang))
+        return _voice(twilio_sms.play_twiml([voice.clip_url(line, m.lang)], gather_action=action,
+                                            after=voice.clip_url(s["retry"], m.lang)))
+    script, say_lang, voice_name = answer.call_voice(m.lang)
+    if d.state != "waiting":
+        return _voice(await _say_clip(script["thanks"], m.lang, say_lang, voice_name))
     parts = meds.call_parts(m.lang, m.spoken, script, _spoken_name(m), answer.spoken_looks(m))
     store.log_call(m.id, d.id, "call", "answered", " ".join(parts))
     play = await run_in_threadpool(eleven.play_urls, [*parts, script["retry"]], meds.voice_language(m.lang),
                                    settings.public_base_url)  # Arabic only; {} = Twilio <Say>
-    return _voice(twilio_sms.voice_twiml(parts, say_lang, voice, gather_action=action,
+    return _voice(twilio_sms.voice_twiml(parts, say_lang, voice_name, gather_action=action,
                                          after_gather=script["retry"], play=play))
 
 
@@ -766,11 +883,147 @@ async def voice_answer(dose_id: int, request: Request) -> Response:
     if m is None:
         return _voice(twilio_sms.voice_twiml([], "en-US", "Polly.Joanna"))
     _check_twilio_call(request, params, m.number)
-    script, say_lang, voice = answer.call_voice(m.lang)
+    if voice.speaks(m.lang):
+        s = voice.script(m.lang)
+        if params.get("Digits") != "1":
+            return _voice(twilio_sms.play_twiml([voice.clip_url(s["retry"], m.lang)]))
+        answer.confirm_dose(dose_id, "call")
+        if not m.patient_id:  # no clinic to tell: just thank them
+            return _voice(twilio_sms.play_twiml([voice.clip_url(s["thanks"], m.lang)]))
+        base = settings.public_base_url
+        if conversation.available(m.lang):  # a real back-and-forth with the AI agent
+            conversation.start(dose_id, m.patient_id, m.number, m.lang)
+            return _voice(twilio_sms.listen_twiml(
+                [voice.clip_url(s["thanks"], m.lang), voice.clip_url(s["ask"], m.lang)],
+                f"{base}/voice/turn/{dose_id}?n=1", m.lang))
+        return _voice(twilio_sms.play_twiml(
+            [voice.clip_url(s["thanks"], m.lang), voice.clip_url(s["ask"], m.lang)],
+            record_action=f"{base}/voice/heard/{dose_id}", record_callback=f"{base}/voice/recorded/{dose_id}"))
+    script, say_lang, voice_name = answer.call_voice(m.lang)
     if params.get("Digits") == "1":
         answer.confirm_dose(dose_id, "call")
-        return _voice(await _say_clip(script["thanks"], m.lang, say_lang, voice))
-    return _voice(await _say_clip(script["retry"], m.lang, say_lang, voice))
+        return _voice(await _say_clip(script["thanks"], m.lang, say_lang, voice_name))
+    return _voice(await _say_clip(script["retry"], m.lang, say_lang, voice_name))
+
+
+@app.post("/voice/turn/{dose_id}")
+async def voice_turn(dose_id: int, n: int, request: Request, background: BackgroundTasks) -> Response:
+    """The patient finished speaking turn `n`: work out a reply in the background while Twilio waits."""
+    params = {k: str(v) for k, v in (await request.form()).items()}
+    talk = conversation.get(dose_id)
+    if talk is None:
+        return _voice(twilio_sms.play_twiml([]))
+    _check_twilio_call(request, params, talk.number)
+    if params.get("Digits") == "1":  # pressing 1 still means "taken"
+        talk.took = True
+        answer.confirm_dose(dose_id, "call")
+    url = params.get("RecordingUrl", "")
+    said = params.get("SpeechResult", "").strip()
+    if (url or said) and talk.replies.get(n, 0) == 0:  # 0: this turn was not started yet (Twilio may retry)
+        talk.replies[n] = None
+        background.add_task(_conversation_turn, dose_id, n, url, said)
+    elif not (url or said):
+        talk.turns.append(("", ""))
+        talk.replies[n] = (voice.script(talk.lang)["again"], n >= conversation.MAX_TURNS)
+    base = settings.public_base_url
+    return _voice(twilio_sms.redirect_twiml([voice.clip_url(voice.script(talk.lang)["wait"], talk.lang)],
+                                            f"{base}/voice/wait/{dose_id}?n={n}&t=0"))
+
+
+def _conversation_turn(dose_id: int, n: int, url: str, said: str = "") -> None:
+    conversation.heard(dose_id, n, url, said or None)
+    talk = conversation.get(dose_id)
+    reply = talk.replies.get(n) if talk else None
+    if reply:  # make the audio now, so the patient does not wait when Twilio asks for it
+        voice.prepare([(reply[0], talk.lang)])
+
+
+@app.post("/voice/wait/{dose_id}")
+async def voice_wait(dose_id: int, n: int, t: int, request: Request) -> Response:
+    """Twilio asks again: is the agent's reply to turn `n` ready? Speak it, then listen or hang up."""
+    params = {k: str(v) for k, v in (await request.form()).items()}
+    talk = conversation.get(dose_id)
+    if talk is None:
+        return _voice(twilio_sms.play_twiml([]))
+    _check_twilio_call(request, params, talk.number)
+    base = settings.public_base_url
+    reply = talk.replies.get(n)
+    if not reply:
+        if t < conversation.WAIT_TRIES:
+            return _voice(twilio_sms.redirect_twiml([], f"{base}/voice/wait/{dose_id}?n={n}&t={t + 1}", pause=2))
+        reply = (voice.script(talk.lang)["heard"], True)  # the agent took too long: end kindly
+    say, end = reply
+    clip = voice.clip_url(say, talk.lang)
+    if not voice.ready(say, talk.lang):  # the voice failed mid-call: end the talk cleanly, keep the note
+        end, clip = True, None
+    if end:
+        for to, body in conversation.save(dose_id):
+            _send(to, body)
+        return _voice(twilio_sms.play_twiml([clip] if clip else []))
+    return _voice(twilio_sms.listen_twiml([clip], f"{base}/voice/turn/{dose_id}?n={n + 1}", talk.lang))
+
+
+@app.get("/voice/clip/{key}.mp3")
+def voice_clip(key: str) -> Response:
+    """Audio for a line this server wrote (Twilio <Play> fetches it). Unknown keys are 404."""
+    if not re.fullmatch(r"[0-9a-f]{32}", key):
+        raise HTTPException(status_code=404)
+    try:
+        mp3 = voice.audio(key)
+    except Exception:  # noqa: BLE001
+        log.exception("voice clip failed")
+        raise HTTPException(status_code=502) from None
+    if mp3 is None:
+        raise HTTPException(status_code=404)
+    return Response(mp3, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.post("/voice/heard/{dose_id}")
+async def voice_heard(dose_id: int, request: Request) -> Response:
+    """The patient finished speaking: say thank you and hang up (the note is made in /voice/recorded)."""
+    params = {k: str(v) for k, v in (await request.form()).items()}
+    d = store.dose(dose_id)
+    m = store.med(d.med_id) if d else None
+    if m is None:
+        return _voice(twilio_sms.play_twiml([]))
+    _check_twilio_call(request, params, m.number)
+    return _voice(twilio_sms.play_twiml([voice.clip_url(voice.script(m.lang)["heard"], m.lang)]))
+
+
+@app.post("/voice/recorded/{dose_id}")
+async def voice_recorded(dose_id: int, request: Request, background: BackgroundTasks) -> Response:
+    """Twilio says the patient's spoken answer is ready: write it down as a note for the clinic."""
+    params = {k: str(v) for k, v in (await request.form()).items()}
+    d = store.dose(dose_id)
+    m = store.med(d.med_id) if d else None
+    if m is None or not m.patient_id:
+        return Response(status_code=204)
+    _check_twilio_call(request, params, m.number)
+    if params.get("RecordingStatus", "completed") == "completed" and params.get("RecordingUrl"):
+        background.add_task(_voice_note, m.patient_id, m.number, m.lang, params["RecordingUrl"])
+    return Response(status_code=204)
+
+
+def _voice_note(patient_id: int, number: str, lang: str, recording_url: str) -> None:
+    """Recording -> words (ElevenLabs Scribe) -> a patient note, flagged by the same fixed word lists
+    as a texted note. The clinic (and, for danger words, the family) is texted as for an SMS note."""
+    try:
+        words = voice.transcribe(twilio_sms.download_recording(recording_url, number), lang)
+    except Exception:  # noqa: BLE001
+        log.exception("voice note could not be written down")
+        words = ""
+    patient = store.patient(patient_id)
+    if patient is None:
+        return
+    if not words:
+        store.add_patient_report(patient_id, "(Spoken answer on the medicine call: could not be written down.)",
+                                 "Voice note from the medicine call.", False, "call")
+        return
+    summary, urgent = care.summarize_report(words)
+    summary = " ".join(p for p in ["Voice note from the medicine call.", summary, answer.english_for_clinic(words, lang)] if p)
+    store.add_patient_report(patient_id, words, summary, urgent, "call")
+    for to, body in answer.note_alerts(patient, urgent):
+        _send(to, body)
 
 
 @app.post("/sms")

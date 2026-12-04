@@ -212,6 +212,8 @@ def _meds(args: list[str], sender: str, language: str, country: countries.Countr
         chosen = args[1].lower()[:3]
         if not meds.can_call(chosen) or not store.set_meds_lang(sender, chosen):
             return Reply(message("meds_none", language), language, "meds")
+        if (patient := store.patient_by_number(sender)) is not None:  # the clinic record follows the patient's choice
+            store.set_patient_lang(patient.id, chosen, {})
         return Reply(message("meds_set", chosen).split(".")[0] + ".", chosen, "meds")
     if sub in CHANNEL_WORDS and len(args) == 1:  # MEDS SMS / MEDS CALL: how reminders reach me
         channel = CHANNEL_WORDS[sub]
@@ -341,6 +343,29 @@ def _clinic_alerts(patient: store.Patient, flagged: bool) -> list[tuple[str, str
     if not numbers and patient.number.startswith("web:"):
         numbers = ["web:clinic"]
     return [(n, text) for n in numbers if n != patient.number]
+
+
+def note_alerts(patient: store.Patient, urgent: bool) -> list[tuple[str, str]]:
+    """Who is texted about a new patient note: the clinic always; family contacts too for danger words."""
+    out = _clinic_alerts(patient, urgent)
+    if urgent:
+        for contact in store.family_of(patient.number):
+            c = countries.from_number(contact)
+            out.append((contact, f"{message('family_urgent', c.lang if c else patient.lang)} {patient.number}"))
+    return out
+
+
+def english_for_clinic(words: str, language: str) -> str:
+    """A labelled machine translation of a spoken note for the doctor ('' without AI or for English).
+    The patient's own words stay the record; this only helps a doctor who does not read the language."""
+    if language == "en" or not settings.use_llm:
+        return ""
+    try:
+        english = _ai("Translate this patient's words into plain English. Reply with the translation only.",
+                      words, max_tokens=600)
+    except Exception:  # noqa: BLE001
+        return ""
+    return f'English (machine translation, check with the patient): "{english.strip()[:150]}"'
 
 
 def _report_reply(sender: str, urgent: bool, language: str,

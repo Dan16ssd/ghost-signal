@@ -84,6 +84,8 @@ _ADDED_COLUMNS = [
     # both in the patient's time zone. NULL = no course, the medicine repeats until it is stopped.
     ("meds", "starts", "REAL"),
     ("meds", "ends", "REAL"),
+    # Made by "Ring my real phone": a demo phone keeps one such medicine and every ring reuses it.
+    ("meds", "demo", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
@@ -478,6 +480,36 @@ def clinic_messages(patient_id: int) -> list[tuple[int, str, float]]:
     """(id, text, sent at), newest first."""
     return _run("SELECT id, body, created FROM clinic_messages WHERE patient_id = ? ORDER BY created DESC",
                 (patient_id,))
+
+
+def demo_med(number: str) -> Med | None:
+    """The medicine "Ring my real phone" made for this phone, if any."""
+    rows = _run(f"SELECT {_MED_COLS} FROM meds WHERE number = ? AND active = 1 AND demo = 1 ORDER BY id DESC LIMIT 1",
+                (number,))
+    return Med(*rows[0]) if rows else None
+
+
+def mark_demo(med_id: int) -> None:
+    _run("UPDATE meds SET demo = 1 WHERE id = ?", (med_id,))
+
+
+def ring_demo_med(med_id: int, times: str, what: str, spoken: str, due: float) -> int:
+    """Ring the demo medicine again: new name and time, its waiting dose replaced by one due at `due`."""
+    with _lock:
+        db = _conn()
+        db.execute("UPDATE meds SET times = ?, what = ?, spoken = ?, demo = 1 WHERE id = ?", (times, what, spoken, med_id))
+        db.execute("UPDATE doses SET state = 'cancelled', ring_pending = 0 WHERE med_id = ? AND state = 'waiting'",
+                   (med_id,))
+        cur = db.execute("INSERT INTO doses (med_id, due, next_try) VALUES (?, ?, ?)", (med_id, due, due))
+        return int(cur.lastrowid)
+
+
+def set_patient_lang(patient_id: int, lang: str, spoken: dict[int, str]) -> None:
+    """Change the language of a patient's record and calls. `spoken`: med id -> the name the call voice says."""
+    _run("UPDATE patients SET lang = ? WHERE id = ?", (lang, patient_id))
+    _run("UPDATE meds SET lang = ? WHERE patient_id = ? AND active = 1", (lang, patient_id))
+    for med_id, words in spoken.items():
+        _run("UPDATE meds SET spoken = ? WHERE id = ? AND patient_id = ?", (words, med_id, patient_id))
 
 
 def set_plan_channel(patient_id: int, channel: str, locked: bool) -> None:

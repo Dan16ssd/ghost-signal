@@ -48,7 +48,7 @@ def _secret() -> bytes:
     return path.read_text().strip().encode()
 
 
-def _voice(lang: str) -> str:
+def voice_id(lang: str) -> str:
     return os.getenv("ELEVENLABS_VOICE_AR", "").strip() or DEFAULT_VOICE_AR
 
 
@@ -58,7 +58,7 @@ def _model() -> str:
 
 def token_for(text: str, lang: str) -> str:
     """The unguessable name of this text's clip."""
-    content = hashlib.sha256(f"{_voice(lang)}|{_model()}|{text}".encode()).hexdigest()
+    content = hashlib.sha256(f"{voice_id(lang)}|{_model()}|{text}".encode()).hexdigest()
     return hmac.new(_secret(), content.encode(), hashlib.sha256).hexdigest()
 
 
@@ -85,7 +85,7 @@ def synthesize(text: str, lang: str) -> bytes | None:
         for attempt in range(3):  # a busy moment (rate limit) is retried instead of dropping the voice
             try:
                 audio = b"".join(client.text_to_speech.convert(
-                    voice_id=_voice(lang), text=text, model_id=_model(), output_format="mp3_44100_64"))
+                    voice_id=voice_id(lang), text=text, model_id=_model(), output_format="mp3_44100_64"))
                 break
             except Exception:  # noqa: BLE001
                 if attempt == 2:

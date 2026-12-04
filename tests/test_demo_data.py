@@ -19,10 +19,10 @@ def test_seed_is_filled_in_and_runs_once():
     assert any(p["urgent_reports"] for p in patients) and any(p["new_reports"] for p in patients)
 
 
-def test_sample_patients_are_never_called_or_texted():
+def test_sample_patients_are_never_called_or_texted(monkeypatch):
     demo.seed()
     sent = []
-    appmod._send.__globals__["twilio_sms"].send_sms = lambda *a, **k: sent.append(a)
+    monkeypatch.setattr(appmod.twilio_sms, "send_sms", lambda *a, **k: sent.append(a))  # undone after the test
     assert appmod.run_doses() == 0 and sent == []
     assert appmod._send("demo:1", "hi") is False
     client = TestClient(appmod.app)
@@ -30,3 +30,19 @@ def test_sample_patients_are_never_called_or_texted():
     assert client.delete(f"/api/provider/patients/{pid}").status_code == 403
     assert client.post(f"/api/provider/patients/{pid}/test").status_code == 403
     assert store.patient(pid) is not None
+
+
+def test_demo_visitors_cannot_change_the_shared_sample_patients():
+    demo.seed()
+    client = TestClient(appmod.app)
+    p = next(x for x in client.get("/api/provider/patients").json()["patients"] if x["new_reports"])
+    pid, rid = p["id"], next(r["id"] for r in p["reports"] if r["status"] == "new")
+    base = f"/api/provider/patients/{pid}"
+    for method, path, body in [("post", "/message", {"text": "hello everyone"}), ("post", "/checkin", None),
+                               ("patch", "/visit", {"next_visit": ""}), ("patch", "/channel", {"channel": "sms"}),
+                               ("patch", f"/reports/{rid}", None)]:
+        r = client.request(method.upper(), base + path, json=body)
+        assert r.status_code == 403, path
+    after = next(x for x in client.get("/api/provider/patients").json()["patients"] if x["id"] == pid)
+    assert after["new_reports"] == p["new_reports"] and after["next_visit"] == p["next_visit"]
+    assert not any(t["text"] == "hello everyone" for t in after["timeline"])

@@ -1,5 +1,9 @@
-﻿"""Shared test setup: tests never call ElevenLabs (tests/test_eleven.py turns it on with a fake)."""
+"""Shared test setup: tests never call ElevenLabs (tests/test_eleven.py turns it on with a fake)."""
+import os
+
 import pytest
+
+os.environ["ELEVENLABS_API_KEY"] = ""  # before config reads .env, so a developer's key never leaks into tests
 
 from ghost_signal import eleven
 

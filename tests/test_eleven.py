@@ -64,4 +64,10 @@ def test_audio_route_serves_only_the_hmac_name(monkeypatch, tmp_path):
     assert r.status_code == 200 and r.headers["content-type"] == "audio/mpeg"
     assert c.get("/audio/" + "0" * 64 + ".mp3").status_code == 404
     assert c.get("/audio/..%2Fsecret.mp3").status_code == 404
-    assert token != __import__("hashlib").sha256(f"{eleven._voice('ar')}|{eleven._model()}|مرحبا".encode()).hexdigest()
+    assert token != __import__("hashlib").sha256(f"{eleven.voice_id('ar')}|{eleven._model()}|مرحبا".encode()).hexdigest()
+
+
+def test_natural_voice_keeps_the_arabic_voice():
+    from ghost_signal import voice
+    key = voice.clip_key("مرحبا", "ar")
+    assert voice._texts[key][2] == eleven.voice_id("ar")

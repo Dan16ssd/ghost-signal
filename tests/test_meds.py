@@ -276,6 +276,21 @@ def test_real_call_only_rings_listed_numbers(monkeypatch):
     assert store.meds_of("+8562055512345")[-1].what == "test pill"
 
 
+def test_the_demo_phone_rings_again_after_the_dose_was_taken(monkeypatch):
+    phone = "+8562055512345"
+    monkeypatch.setattr(appmod, "settings", dataclasses.replace(appmod.settings, demo_numbers=frozenset({phone})))
+    c = TestClient(appmod.app)
+    for name in ["test pill", "Metformin", "Aspirin", "Metformin", "test pill"]:  # more rings than MAX_MEDS
+        r = c.post("/api/real-call", json={"number": phone, "what": name})
+        assert r.status_code == 200 and name in r.json()["reply"]
+        [m] = store.meds_of(phone)  # one demo medicine, reused: no pile of daily calls
+        d = store.next_dose(m.id)
+        assert m.what == name and d is not None and d.due - time.time() <= 61
+        answer.finish_dose(d, "confirmed")  # the patient pressed 1
+    answer.handle("STOP", sender=phone)
+    assert c.post("/api/real-call", json={"number": phone}).status_code == 409
+
+
 def test_real_call_off_without_list(monkeypatch):
     monkeypatch.setattr(appmod, "settings", dataclasses.replace(appmod.settings, demo_numbers=frozenset()))
     assert TestClient(appmod.app).post("/api/real-call", json={"number": "+8562055512345"}).status_code == 403
@@ -319,3 +334,15 @@ def test_second_twilio_account_for_listed_prefixes():
     assert s.twilio_account(LAOS)[0] == "AC1"
     assert s.twilio_token_for("AC2") == "tok2" and s.twilio_token_for("AC1") == "tok"
     assert dataclasses.replace(s, twilio2_prefixes=()).twilio_account(EGYPT)[0] == "AC1"
+
+
+def test_demo_call_2_rings_from_the_second_account(monkeypatch):
+    s = dataclasses.replace(LIVE, twilio2_account_sid="AC2", twilio2_auth_token="tok2",
+                            twilio2_from_number="+15551112222", demo_numbers=frozenset({LAOS}),
+                            demo_numbers_2=frozenset({EGYPT}))
+    assert s.twilio_account(EGYPT)[0] == "AC2" and s.twilio_account(LAOS)[0] == "AC1"
+    monkeypatch.setattr(appmod, "settings", dataclasses.replace(appmod.settings, demo_numbers=frozenset(),
+                                                                demo_numbers_2=frozenset({EGYPT})))
+    c = TestClient(appmod.app)
+    assert c.post("/api/real-call", json={"number": EGYPT}).status_code == 200
+    assert c.post("/api/real-call", json={"number": LAOS}).status_code == 403

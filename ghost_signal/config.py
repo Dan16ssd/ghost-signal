@@ -39,9 +39,22 @@ class Settings:
     # Empty = the button is off. Only these numbers can ever be called this way.
     demo_numbers: frozenset[str] = frozenset(
         n.strip().replace(" ", "") for n in os.getenv("GHOST_DEMO_NUMBERS", "").split(",") if n.strip())
+    # Demo call 2: phones rung from the second Twilio account (TWILIO2_*), whatever their prefix.
+    # A trial account only rings numbers verified on it, so each tester's phone sits on its own line.
+    demo_numbers_2: frozenset[str] = frozenset(
+        n.strip().replace(" ", "") for n in os.getenv("GHOST_DEMO_NUMBERS_2", "").split(",") if n.strip())
     # Clinic dashboard key. Set -> the dashboard needs it and may add real phone numbers.
     # Empty -> demo mode: only the simulator phone can be a patient.
     provider_key: str = os.getenv("GHOST_PROVIDER_KEY", "")
+    # Natural call voice and spoken patient notes (ElevenLabs). No key -> Twilio voices, no recording.
+    elevenlabs_api_key: str = os.getenv("ELEVENLABS_API_KEY", "")
+    # Twilio trial accounts cannot record calls. Without recording, Lao answers are heard by Twilio's Thai
+    # speech recognition (closest language it knows); with TWILIO_CAN_RECORD=1 they are recorded and written
+    # down in Lao by ElevenLabs Scribe (better).
+    twilio_can_record: bool = os.getenv("TWILIO_CAN_RECORD", "") in ("1", "true", "yes")
+    elevenlabs_voice_id: str = os.getenv("ELEVENLABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL")  # a premade voice
+    elevenlabs_model: str = os.getenv("ELEVENLABS_MODEL", "eleven_v4")  # speaks Lao (lo)
+    elevenlabs_stt_model: str = os.getenv("ELEVENLABS_STT_MODEL", "scribe_v3")
     # Clinic phones that get an SMS the moment a patient sends a note, e.g. "+201001234567,+201112223334".
     # The SMS names the patient and says whether it is urgent; it never repeats the patient's words.
     clinic_alert_numbers: frozenset[str] = frozenset(
@@ -68,7 +81,7 @@ class Settings:
     def twilio_account(self, number: str = "") -> tuple[str, str, str]:
         """(account SID, auth token, from number) to use for this phone number."""
         if (self.twilio2_account_sid and self.twilio2_auth_token and self.twilio2_from_number
-                and any(number.startswith(p) for p in self.twilio2_prefixes)):
+                and (number in self.demo_numbers_2 or any(number.startswith(p) for p in self.twilio2_prefixes))):
             return self.twilio2_account_sid, self.twilio2_auth_token, self.twilio2_from_number
         return self.twilio_account_sid, self.twilio_auth_token, self.twilio_from_number
 
