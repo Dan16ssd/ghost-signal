@@ -467,8 +467,10 @@ def _patient_view(p: store.Patient, scope: str | None) -> dict:
         "id": p.id,
         "name": p.name,
         "number": "Simulator phone" if p.number.startswith("web:")
+        else "Demo record (no phone number)" if p.number == "demo:recorded"
         else "Sample phone (invented)" if p.number.startswith("demo:") else p.number,
         "sample": p.number.startswith("demo:"),
+        "recorded": p.number == "demo:recorded",  # typed in from a real test call, not invented
         "simulator": p.number.startswith("web:"),
         "lang": p.lang,
         "tz": tz,

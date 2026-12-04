@@ -49,3 +49,12 @@ def test_demo_visitors_cannot_change_the_shared_sample_patients():
     after = next(x for x in client.get("/api/provider/patients").json()["patients"] if x["id"] == pid)
     assert after["new_reports"] == p["new_reports"] and after["next_visit"] == p["next_visit"]
     assert not any(t["text"] == "hello everyone" for t in after["timeline"])
+
+
+def test_the_recorded_call_record_is_not_labelled_invented():
+    demo.seed()
+    views = TestClient(appmod.app).get("/api/provider/patients").json()
+    views = views["patients"] if isinstance(views, dict) else views
+    real = next(v for v in views if v["name"] == "Demo phone (recorded test call)")
+    assert real["recorded"] and real["sample"] and "invented" not in real["number"]
+    assert all(v["number"] == "Sample phone (invented)" for v in views if v["sample"] and not v["recorded"])
