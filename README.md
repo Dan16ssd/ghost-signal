@@ -156,7 +156,6 @@ ghost-signal/
 ├── .kiro/                Specs, steering, hooks, agents, MCP config
 ├── tests/                Unit and property tests (offline)
 ├── docs/kiro-journal.md  Honest Kiro build journal
-├── presentation.md       Demo story and safety wording
 └── Dockerfile, render.yaml
 ```
 
