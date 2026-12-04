@@ -7,12 +7,15 @@ from tests.test_answer_and_app import offline  # noqa: F401  (autouse fixture: o
 
 
 def test_seed_is_filled_in_and_runs_once():
-    assert demo.seed() == len(demo.PATIENTS)
+    assert demo.seed() == len(demo.PATIENTS) + 1  # plus the recorded test call
     assert demo.seed() == 0
     client = TestClient(appmod.app)
     patients = client.get("/api/provider/patients").json()["patients"]
-    assert len(patients) == len(demo.PATIENTS)
-    for p in patients:
+    assert len(patients) == len(demo.PATIENTS) + 1
+    recorded = next(p for p in patients if "recorded" in p["name"])
+    assert recorded["adherence"]["taken"] == 1 and len(recorded["calls"]) == 3
+    assert recorded["reports"][0]["text"] == demo.RECORDED_WORDS and not recorded["urgent_reports"]
+    for p in [x for x in patients if x is not recorded]:
         assert p["meds"] and p["next"] and p["next_visit"] and p["calls"] and p["family"]
         assert p["adherence"]["taken"] > 0
         assert any(d["taken"] for d in p["days"])

@@ -1,6 +1,6 @@
 """Sample patients for the clinic dashboard, so a judge sees a working clinic the first time.
 
-Every name, number and note here is invented. The patients live on numbers that start with "demo:",
+Every name, number and note here is invented, except one record typed in from a recorded test call. The patients live on numbers that start with "demo:",
 so nothing is ever called or texted for them (the dose loop skips them) and they can be told apart
 from real records. Run once at start-up when GHOST_DEMO_DATA is on; it does nothing if they exist.
 
@@ -69,6 +69,7 @@ def seed() -> int:
     """Insert the sample patients. Returns how many were added (0 if they are already there)."""
     if store._run("SELECT 1 FROM patients WHERE number LIKE ? LIMIT 1", (PREFIX + "%",)):
         _seed_courses()  # a database seeded before courses existed gets them once
+        _seed_recorded_call()
         return 0
     zone = ZoneInfo(TZ)
     now = time.time()
@@ -111,7 +112,33 @@ def seed() -> int:
             store._run("UPDATE clinic_messages SET created = ? WHERE id = ?", (now - days_ago * 86400, cid))
         added += 1
     _seed_courses()
-    return added
+    _seed_recorded_call()
+    return added + 1
+
+
+# The one record that is not invented: a real test call a teammate recorded, typed in from the recording.
+RECORDED = f"{PREFIX}recorded"
+RECORDED_AT = datetime(2026, 12, 4, 4, 25, tzinfo=ZoneInfo("Asia/Vientiane"))  # the phone's clock in the video
+RECORDED_SAID = ("Hello, this is Ghost Signal, checking on you. It is time for your medicine: test pill. "
+                 "Have you taken it yet? And how are you feeling today?")
+RECORDED_WORDS = "Yes, I already take it. / I'm feeling great today. / All right, thank you."
+
+
+def _seed_recorded_call() -> None:
+    if store.patient_by_number(RECORDED) is not None:
+        return
+    at = RECORDED_AT.timestamp()
+    pid = store.add_patient("Demo phone (recorded test call)", RECORDED, "en")
+    mid = store.add_med(RECORDED, "04:25", "test pill", "", "en", "Asia/Vientiane", "call", False, pid)
+    store._run("INSERT INTO doses (med_id, due, next_try, attempts, state) VALUES (?, ?, ?, 1, 'confirmed')",
+               (mid, at, at))
+    for offset, event, said in ((0, "placed", RECORDED_SAID), (6, "answered", RECORDED_SAID), (22, "taken", "")):
+        store._run("INSERT INTO call_log (patient_id, med_id, dose_id, at, channel, event, medicine, said) "
+                   "VALUES (?, ?, 0, ?, 'call', ?, 'test pill', ?)", (pid, mid, at + offset, event, said))
+    note, urgent = care.summarize_report(RECORDED_WORDS)
+    summary = " ".join(x for x in ["Typed in from a recorded test call.", "Said the medicine was taken.", note] if x)
+    rid = store.add_patient_report(pid, RECORDED_WORDS, summary, urgent, "call")
+    store._run("UPDATE patient_reports SET created = ? WHERE id = ?", (at + 44, rid))
 
 
 def _seed_courses() -> None:
